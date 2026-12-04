@@ -19,7 +19,12 @@ set -eu
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/roblox-player
 # ~/.config/roblox-player/config is a shell file of KEY=VALUE lines (see below).
-[ -f "$config/config" ] && . "$config/config"
+# A variable set on the command line wins over the same one in the file.
+if [ -f "$config/config" ]; then
+    given=$(export -p | grep -E '^export (ROBLOX_PLAYER|ROSEMARY)_' || true)
+    . "$config/config"
+    eval "$given"
+fi
 
 rosemary=${ROBLOX_PLAYER_ROSEMARY:-/usr/lib/roblox-player/rosemary}
 [ -x "$rosemary" ] || rosemary=$(command -v rosemary 2>/dev/null || true)
