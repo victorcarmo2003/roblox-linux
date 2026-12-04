@@ -3,6 +3,10 @@
 pkgname=roblox-player
 pkgver=0.1.0
 pkgrel=1
+# Build Rosemary for this machine's CPU (-C target-cpu=native, panic=abort):
+# faster, but the package then only runs on CPUs like the one that built it.
+# Use `_native=1 makepkg -si`, or set it to 1 below when yay shows the PKGBUILD.
+: "${_native:=0}"
 _rosemary_commit=7af8f9d846c58ac699bf4189c98574dff6d2e9dd
 pkgdesc="Launcher for Roblox's macOS client on Linux through Rosemary; downloads the client from Roblox"
 arch=(x86_64)
@@ -44,7 +48,13 @@ build() {
     cd rosemary
     export RUSTUP_TOOLCHAIN=stable
     export CARGO_TARGET_DIR=target
-    cargo build --frozen --release --bin rosemary
+    if [ "$_native" = 1 ]; then
+        RUSTFLAGS="-C target-cpu=native" CFLAGS="-march=native" CXXFLAGS="-march=native" \
+            cargo build --frozen --profile fullnative --bin rosemary
+        install -Dm755 target/fullnative/rosemary target/release/rosemary
+    else
+        cargo build --frozen --release --bin rosemary
+    fi
 }
 
 package() {

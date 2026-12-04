@@ -103,6 +103,32 @@ else
     rm -f "$settings/ClientAppSettings.json"
 fi
 
+# Performance. The client paces itself to the refresh rate it is told and
+# presents with VSync, so by default it is held at the slowest monitor's rate
+# (often 60 Hz). Uncapped unless ~/.config/roblox-player/config says otherwise:
+#   ROBLOX_PLAYER_FPS=144            frame cap (0 = uncapped)
+#   ROBLOX_PLAYER_VSYNC=mailbox      mailbox (no tearing), immediate (lowest latency,
+#                                    tears), fifo (VSync), fifo_relaxed (adaptive)
+#   ROBLOX_PLAYER_BACKGROUND_FPS=15  frame rate while the window is in the background
+#   ROBLOX_PLAYER_WRAPPER="gamemoderun"
+# Any ROSEMARY_* or other variable can be set there too (it is a shell file).
+[ -f "$config/config" ] && . "$config/config"
+fps=${ROBLOX_PLAYER_FPS:-0}
+case $fps in ''|*[!0-9]*) fps=0 ;; esac
+[ "$fps" = 0 ] && cap=9999 || cap=$fps
+export ROSEMARY_SCREEN_REFRESH_RATE=${ROSEMARY_SCREEN_REFRESH_RATE:-$cap}
+export ROSEMARY_METAL_PRESENTATION_MODE=${ROSEMARY_METAL_PRESENTATION_MODE:-${ROBLOX_PLAYER_VSYNC:-mailbox}}
+export ROSEMARY_BACKGROUND_FPS=${ROSEMARY_BACKGROUND_FPS:-${ROBLOX_PLAYER_BACKGROUND_FPS:-15}}
+# Roblox's own menu stops at 240; its saved setting also takes the cap.
+for f in "$prefix"/root/Users/*/Library/Roblox/GlobalBasicSettings_*.xml; do
+    [ -f "$f" ] && sed -i "s|<int name=\"FramerateCap\">[^<]*</int>|<int name=\"FramerateCap\">$cap</int>|" "$f"
+done
+#   ROBLOX_PLAYER_MANGOHUD=1         MangoHud overlay (Vulkan); MANGOHUD_CONFIG passes through
+[ "${ROBLOX_PLAYER_MANGOHUD:-0}" = 1 ] && export MANGOHUD=1
+if [ -z "${ROBLOX_PLAYER_WRAPPER+set}" ] && command -v gamemoderun >/dev/null 2>&1; then
+    ROBLOX_PLAYER_WRAPPER=gamemoderun
+fi
+
 export ROSEMARY_PREFIX="$prefix"
 export ROSEMARY_PREFIX_SETUP=download
 # An Intel Mac, not Rosetta, and never Roblox's own installer: this launcher
