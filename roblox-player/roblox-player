@@ -161,5 +161,11 @@ case ${1:-} in
     roblox-player:*|roblox:*) link=$1; shift; set -- -protocolString "$link" "$@" ;;
 esac
 
+# Keep the last three sessions' logs: a crash is usually reported after a restart.
+for n in 2 1; do
+    [ -f "$logdir/client.log.$n" ] && mv -f "$logdir/client.log.$n" "$logdir/client.log.$((n + 1))"
+done
+[ -f "$logdir/client.log" ] && mv -f "$logdir/client.log" "$logdir/client.log.1"
+
 # shellcheck disable=SC2086 # the wrapper is a command line on purpose
 exec ${ROBLOX_PLAYER_WRAPPER:-} "$rosemary" run "$app" "$@" >"$logdir/client.log" 2>&1 </dev/null
