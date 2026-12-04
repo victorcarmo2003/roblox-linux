@@ -17,12 +17,15 @@
 # ROSEMARY_* variables pass through to Rosemary.
 set -eu
 
+config=${XDG_CONFIG_HOME:-$HOME/.config}/roblox-player
+# ~/.config/roblox-player/config is a shell file of KEY=VALUE lines (see below).
+[ -f "$config/config" ] && . "$config/config"
+
 rosemary=${ROBLOX_PLAYER_ROSEMARY:-/usr/lib/roblox-player/rosemary}
 [ -x "$rosemary" ] || rosemary=$(command -v rosemary 2>/dev/null || true)
 [ -n "$rosemary" ] || { echo "roblox-player: rosemary not found" >&2; exit 1; }
 
 data=${ROBLOX_PLAYER_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/roblox-player}
-config=${XDG_CONFIG_HOME:-$HOME/.config}/roblox-player
 logdir=${XDG_STATE_HOME:-$HOME/.local/state}/roblox-player
 clients=$data/client
 prefix=$data/prefix
@@ -112,7 +115,6 @@ fi
 #   ROBLOX_PLAYER_BACKGROUND_FPS=15  frame rate while the window is in the background
 #   ROBLOX_PLAYER_WRAPPER="gamemoderun"
 # Any ROSEMARY_* or other variable can be set there too (it is a shell file).
-[ -f "$config/config" ] && . "$config/config"
 fps=${ROBLOX_PLAYER_FPS:-0}
 case $fps in ''|*[!0-9]*) fps=0 ;; esac
 [ "$fps" = 0 ] && cap=9999 || cap=$fps
