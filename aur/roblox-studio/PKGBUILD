@@ -1,0 +1,23 @@
+# Maintainer: H4K0R <https://github.com/victorcarmo2003>
+
+pkgname=roblox-studio
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Launcher for Roblox Studio (Windows) on Linux through WinBridge; downloads Studio from Roblox"
+arch=(any)
+url="https://github.com/victorcarmo2003/roblox-linux"
+license=(LGPL-2.1-or-later)
+depends=(winbridge python sh)
+optdepends=('libnotify: download notifications')
+source=("roblox-linux-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz")
+sha256sums=('SKIP')
+
+package() {
+    cd "roblox-linux-$pkgver/roblox-studio"
+    install -Dm755 roblox-studio "$pkgdir/usr/bin/roblox-studio"
+    install -Dm755 roblox-studio-update "$pkgdir/usr/lib/roblox-studio/roblox-studio-update"
+    install -Dm644 roblox-studio.desktop "$pkgdir/usr/share/applications/roblox-studio.desktop"
+    install -Dm644 roblox-studio.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/roblox-studio.svg"
+    install -Dm644 ../shared/roblox-place.xml "$pkgdir/usr/share/mime/packages/roblox-studio.xml"
+    install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Roblox Studio
+GenericName=Game Engine
+Comment=Roblox Studio (Windows) running on WinBridge
+Exec=roblox-studio %u
+Icon=roblox-studio
+Terminal=false
+Categories=Development;IDE;Game;
+MimeType=x-scheme-handler/roblox-studio;x-scheme-handler/roblox-studio-auth;application/x-roblox-rbxl;application/x-roblox-rbxlx;
+StartupWMClass=RobloxStudioBeta.exe
+Keywords=roblox;studio;luau;

@@ -1,0 +1,128 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# roblox-player - run Roblox's macOS client on Linux through Rosemary.
+#
+#   roblox-player [roblox-player:... | roblox:... | args...]
+#
+# The client is downloaded, unmodified, from Roblox's CDN into
+# ~/.local/share/roblox-player and updated before each start. Nothing from
+# Roblox is shipped in the package.
+#
+# FastFlags: put a JSON object in ~/.config/roblox-player/fflags.json; it is
+# copied to the client's ClientSettings/ClientAppSettings.json at each start.
+#
+# Environment: ROBLOX_PLAYER_ROSEMARY (the rosemary binary), ROBLOX_PLAYER_DATA
+# (data dir), ROBLOX_PLAYER_NO_UPDATE=1 (skip the update check),
+# ROBLOX_PLAYER_WRAPPER (a command to run the client under, e.g. "gamescope --").
+# ROSEMARY_* variables pass through to Rosemary.
+set -eu
+
+rosemary=${ROBLOX_PLAYER_ROSEMARY:-/usr/lib/roblox-player/rosemary}
+[ -x "$rosemary" ] || rosemary=$(command -v rosemary 2>/dev/null || true)
+[ -n "$rosemary" ] || { echo "roblox-player: rosemary not found" >&2; exit 1; }
+
+data=${ROBLOX_PLAYER_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/roblox-player}
+config=${XDG_CONFIG_HOME:-$HOME/.config}/roblox-player
+logdir=${XDG_STATE_HOME:-$HOME/.local/state}/roblox-player
+clients=$data/client
+prefix=$data/prefix
+mkdir -p "$clients" "$logdir"
+
+say() {
+    echo "roblox-player: $*" >&2
+    if [ ! -t 2 ] && command -v notify-send >/dev/null 2>&1; then
+        notify-send -a "Roblox" -i roblox-player "Roblox" "$*" 2>/dev/null || true
+    fi
+}
+
+fetch() {   # URL -> stdout
+    curl -fsSL --retry 2 --connect-timeout 10 -A "roblox-player-linux-launcher" "$@"
+}
+
+served_version() {
+    for host in https://clientsettingscdn.roblox.com https://clientsettings.roblox.com; do
+        v=$(fetch --max-time 15 "$host/v2/client-version/MacPlayer" 2>/dev/null |
+            sed -n 's/.*"clientVersionUpload":"\(version-[0-9a-f]*\)".*/\1/p') || true
+        [ -n "$v" ] && { echo "$v"; return 0; }
+    done
+    return 1
+}
+
+installed() { [ -L "$clients/current" ] && [ -x "$clients/current/RobloxPlayer.app/Contents/MacOS/RobloxPlayer" ]; }
+
+update() {
+    if ! upload=$(served_version); then
+        installed && { say "Could not check for updates; starting the installed version."; return 0; }
+        say "Could not reach Roblox to download the client."; return 1
+    fi
+    [ "$(readlink "$clients/current" 2>/dev/null)" = "$upload" ] && installed && return 0
+
+    installed || say "Downloading Roblox (about 150 MB)..."
+    zip=$clients/$upload.zip
+    staging=$clients/$upload.partial
+    rm -rf "$staging" "$zip"
+    ok=0
+    for host in https://setup.rbxcdn.com https://setup-aws.rbxcdn.com https://setup-ak.rbxcdn.com; do
+        if fetch -o "$zip" "$host/mac/$upload-RobloxPlayer.zip"; then ok=1; break; fi
+    done
+    if [ $ok = 0 ]; then
+        rm -f "$zip"
+        installed && { say "Download failed; starting the installed version."; return 0; }
+        say "Could not download Roblox."; return 1
+    fi
+    mkdir -p "$staging"
+    # bsdtar keeps the bundle's symlinks and modes, which a plain unzip may not.
+    if ! bsdtar -xf "$zip" -C "$staging" || [ ! -x "$staging/RobloxPlayer.app/Contents/MacOS/RobloxPlayer" ]; then
+        rm -rf "$staging" "$zip"
+        installed && { say "Unpacking failed; starting the installed version."; return 0; }
+        say "Could not unpack Roblox."; return 1
+    fi
+    rm -f "$zip"
+    rm -rf "${clients:?}/$upload"
+    mv "$staging" "$clients/$upload"
+    ln -sfn "$upload" "$clients/current.new" && mv -T "$clients/current.new" "$clients/current"
+    for old in "$clients"/version-*; do
+        [ -e "$old" ] && [ "$(basename "$old")" != "$upload" ] && rm -rf "$old"
+    done
+    echo "roblox-player: installed $upload" >&2
+}
+
+echo "=== $(date -Is) roblox-player $*" >>"$logdir/launcher.log"
+if [ "${ROBLOX_PLAYER_NO_UPDATE:-0}" != 1 ]; then
+    update >>"$logdir/launcher.log" 2>&1 || exit 1
+fi
+installed || { say "Roblox is not installed. See $logdir/launcher.log"; exit 1; }
+
+app=$clients/current/RobloxPlayer.app
+
+settings=$app/Contents/MacOS/ClientSettings
+mkdir -p "$settings"
+if [ -f "$config/fflags.json" ]; then
+    cp -f "$config/fflags.json" "$settings/ClientAppSettings.json"
+else
+    rm -f "$settings/ClientAppSettings.json"
+fi
+
+export ROSEMARY_PREFIX="$prefix"
+export ROSEMARY_PREFIX_SETUP=download
+# An Intel Mac, not Rosetta, and never Roblox's own installer: this launcher
+# keeps the client up to date, and the installer would fetch an arm64 build.
+export ROSEMARY_PROC_TRANSLATED=0
+export ROSEMARY_REFUSED_PROGRAMS=RobloxPlayerInstaller:RobloxStudioInstaller
+export ROSEMARY_STATUS_ITEMS=${ROSEMARY_STATUS_ITEMS:-0}
+export SDL_APP_ID=roblox-player
+export SDL_APP_NAME=Roblox
+
+if [ ! -d "$prefix/root" ]; then
+    say "Setting up the macOS environment (first start only)..."
+    "$rosemary" prefix create "$prefix" >>"$logdir/launcher.log" 2>&1 </dev/null ||
+        { say "Could not set up the macOS environment. See $logdir/launcher.log"; exit 1; }
+fi
+
+# A roblox-player:/roblox: link from the browser joins that experience.
+case ${1:-} in
+    roblox-player:*|roblox:*) link=$1; shift; set -- -protocolString "$link" "$@" ;;
+esac
+
+# shellcheck disable=SC2086 # the wrapper is a command line on purpose
+exec ${ROBLOX_PLAYER_WRAPPER:-} "$rosemary" run "$app" "$@" >"$logdir/client.log" 2>&1 </dev/null

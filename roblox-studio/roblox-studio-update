@@ -1,0 +1,178 @@
+#!/usr/bin/env python3
+# SPDX-License-Identifier: LGPL-2.1-or-later
+"""Install or update Roblox Studio (Windows, 64-bit) from Roblox's own CDN.
+
+    roblox-studio-update [DIR]        (default: ~/.local/share/roblox-studio/versions)
+
+Builds the same folder the official installer makes, as DIR/<version-...>/,
+points DIR/current at it and removes older versions. Exits 0 when the current
+version is installed (or already was), 2 when Roblox could not be reached but
+an older install is still there to run, and 1 otherwise.
+"""
+import hashlib
+import io
+import json
+import os
+import shutil
+import sys
+import urllib.request
+import zipfile
+
+CHANNEL = "WindowsStudio64"
+SETTINGS = ("https://clientsettingscdn.roblox.com", "https://clientsettings.roblox.com")
+CDN = ("https://setup.rbxcdn.com", "https://setup-aws.rbxcdn.com", "https://setup-ak.rbxcdn.com")
+
+# manifest package -> folder inside the version (the map the installer uses)
+LAYOUT = {
+    "ApplicationConfig.zip": "ApplicationConfig/",
+    "redist.zip": "",
+    "RobloxStudio.zip": "",
+    "Libraries.zip": "",
+    "LibrariesQt5.zip": "",
+    "WebView2.zip": "",
+    "WebView2RuntimeInstaller.zip": "WebView2RuntimeInstaller/",
+    "shaders.zip": "shaders/",
+    "BuiltInPlugins.zip": "BuiltInPlugins/",
+    "BuiltInStandalonePlugins.zip": "BuiltInStandalonePlugins/",
+    "Plugins.zip": "Plugins/",
+    "StudioFonts.zip": "StudioFonts/",
+    "Qml.zip": "Qml/",
+    "ssl.zip": "ssl/",
+    "content-avatar.zip": "content/avatar/",
+    "content-configs.zip": "content/configs/",
+    "content-fonts.zip": "content/fonts/",
+    "content-sky.zip": "content/sky/",
+    "content-sounds.zip": "content/sounds/",
+    "content-textures2.zip": "content/textures/",
+    "content-studio_svg_textures.zip": "content/studio_svg_textures/",
+    "content-models.zip": "content/models/",
+    "content-qt_translations.zip": "content/qt_translations/",
+    "content-api-docs.zip": "content/api_docs/",
+    "content-terrain.zip": "PlatformContent/pc/terrain/",
+    "content-textures3.zip": "PlatformContent/pc/textures/",
+    "content-platform-fonts.zip": "PlatformContent/pc/fonts/",
+    "content-platform-dictionaries.zip": "PlatformContent/pc/shared_compression_dictionaries/",
+    "extracontent-scripts.zip": "ExtraContent/scripts/",
+    "extracontent-luapackages.zip": "ExtraContent/LuaPackages/",
+    "extracontent-translations.zip": "ExtraContent/translations/",
+    "extracontent-models.zip": "ExtraContent/models/",
+    "extracontent-textures.zip": "ExtraContent/textures/",
+    "studiocontent-models.zip": "StudioContent/models/",
+    "studiocontent-textures.zip": "StudioContent/textures/",
+}
+
+APPSETTINGS = (
+    '<?xml version="1.0" encoding="UTF-8"?>\r\n<Settings>\r\n'
+    "\t<ContentFolder>content</ContentFolder>\r\n"
+    "\t<BaseUrl>http://www.roblox.com</BaseUrl>\r\n</Settings>\r\n"
+)
+
+
+def fetch(url, timeout=120):
+    req = urllib.request.Request(url, headers={"User-Agent": "roblox-studio-linux-launcher"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return r.read()
+
+
+def fetch_any(hosts, path, timeout=120):
+    last = None
+    for host in hosts:
+        try:
+            return fetch(host + path, timeout)
+        except OSError as e:
+            last = e
+    raise last
+
+
+def served_version():
+    d = json.loads(fetch_any(SETTINGS, f"/v2/client-version/{CHANNEL}", timeout=15))
+    return d["clientVersionUpload"], d.get("version", "")
+
+
+def manifest(upload):
+    lines = fetch_any(CDN, f"/{upload}-rbxPkgManifest.txt").decode().split()
+    if not lines or lines[0] != "v0":
+        raise SystemExit("roblox-studio-update: unknown manifest format")
+    # v0, then blocks of 4 lines: name, md5, zip size, unpacked size
+    return [(lines[i], lines[i + 1]) for i in range(1, len(lines) - 3, 4)]
+
+
+def extract(data, base, sub):
+    base = os.path.abspath(base)
+    with zipfile.ZipFile(io.BytesIO(data)) as z:
+        for info in z.infolist():
+            name = info.filename.replace("\\", "/")
+            if name.endswith("/"):
+                continue
+            target = os.path.normpath(os.path.join(base, sub, name))
+            if not target.startswith(base + os.sep):
+                raise SystemExit(f"roblox-studio-update: unsafe path in zip: {info.filename}")
+            os.makedirs(os.path.dirname(target), exist_ok=True)
+            with z.open(info) as src, open(target, "wb") as dst:
+                shutil.copyfileobj(src, dst)
+
+
+def install(root, upload, readable):
+    final = os.path.join(root, upload)
+    staging = final + ".partial"
+    os.makedirs(staging, exist_ok=True)
+    print(f"roblox-studio-update: Roblox Studio {readable} ({upload})", flush=True)
+    packages = manifest(upload)
+    for i, (name, md5) in enumerate(packages, 1):
+        done = os.path.join(staging, ".packages", name + ".ok")
+        if os.path.exists(done) or not name.endswith(".zip"):
+            continue
+        if name not in LAYOUT:
+            print(f"roblox-studio-update: new package {name}, no known folder; skipped", flush=True)
+            continue
+        print(f"[{i}/{len(packages)}] {name}", flush=True)
+        data = fetch_any(CDN, f"/{upload}-{name}")
+        if hashlib.md5(data).hexdigest() != md5:
+            raise SystemExit(f"roblox-studio-update: MD5 mismatch in {name}; run again")
+        extract(data, staging, LAYOUT[name])
+        os.makedirs(os.path.dirname(done), exist_ok=True)
+        open(done, "w").close()
+    with open(os.path.join(staging, "AppSettings.xml"), "w", newline="") as f:
+        f.write(APPSETTINGS)
+    if not os.path.isfile(os.path.join(staging, "RobloxStudioBeta.exe")):
+        raise SystemExit("roblox-studio-update: RobloxStudioBeta.exe missing after install")
+    shutil.rmtree(final, ignore_errors=True)
+    os.rename(staging, final)
+
+
+def point_current(root, upload):
+    current = os.path.join(root, "current")
+    tmp = current + ".new"
+    if os.path.lexists(tmp):
+        os.remove(tmp)
+    os.symlink(upload, tmp)
+    os.replace(tmp, current)
+    for entry in os.listdir(root):
+        if entry.startswith("version-") and entry != upload:
+            shutil.rmtree(os.path.join(root, entry), ignore_errors=True)
+
+
+def main():
+    root = os.path.abspath(os.path.expanduser(
+        sys.argv[1] if len(sys.argv) > 1 else "~/.local/share/roblox-studio/versions"))
+    os.makedirs(root, exist_ok=True)
+    have = os.path.isfile(os.path.join(root, "current", "RobloxStudioBeta.exe"))
+    try:
+        upload, readable = served_version()
+    except (OSError, ValueError, KeyError) as e:
+        print(f"roblox-studio-update: could not reach Roblox ({e})", file=sys.stderr)
+        return 2 if have else 1
+    if have and os.path.realpath(os.path.join(root, "current")) == os.path.join(root, upload):
+        return 0
+    try:
+        install(root, upload, readable)
+    except OSError as e:
+        print(f"roblox-studio-update: download failed ({e})", file=sys.stderr)
+        return 2 if have else 1
+    point_current(root, upload)
+    print("roblox-studio-update: done", flush=True)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

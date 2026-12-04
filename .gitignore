@@ -1,0 +1,7 @@
+*.pkg.tar.zst
+*.tar.gz
+aur/*/src/
+aur/*/pkg/
+aur/*/rosemary/
+aur/*/winbridge/
+aur/*/roblox-linux-*/

@@ -1,0 +1,71 @@
+#!/bin/sh
+# SPDX-License-Identifier: LGPL-2.1-or-later
+# roblox-studio - run Roblox Studio (Windows) on Linux through WinBridge.
+#
+#   roblox-studio [roblox-studio:... | roblox-studio-auth:... | file.rbxl | args...]
+#   roblox-studio --mcp [args...]     Studio's MCP server (StudioMCP.exe) on stdio
+#
+# Studio is downloaded from Roblox's CDN into ~/.local/share/roblox-studio and
+# updated before each start. Nothing from Roblox is shipped in the package.
+#
+# Environment: WINBRIDGE (the winbridge binary), ROBLOX_STUDIO_DATA (data dir),
+# ROBLOX_STUDIO_NO_UPDATE=1 (skip the update check).
+set -eu
+
+wb=${WINBRIDGE:-/usr/lib/winbridge/winbridge}
+libexec=${ROBLOX_STUDIO_LIBEXEC:-/usr/lib/roblox-studio}
+data=${ROBLOX_STUDIO_DATA:-${XDG_DATA_HOME:-$HOME/.local/share}/roblox-studio}
+logdir=${XDG_STATE_HOME:-$HOME/.local/state}/roblox-studio
+versions=$data/versions
+export WB_PREFIX="$data/prefix"
+
+mkdir -p "$data" "$logdir"
+[ -x "$wb" ] || { echo "roblox-studio: $wb not found (is winbridge installed?)" >&2; exit 1; }
+
+say() {
+    echo "roblox-studio: $*" >&2
+    if [ ! -t 2 ] && command -v notify-send >/dev/null 2>&1; then
+        notify-send -a "Roblox Studio" -i roblox-studio "Roblox Studio" "$*" 2>/dev/null || true
+    fi
+}
+
+mcp=0
+if [ "${1:-}" = "--mcp" ]; then mcp=1; shift; fi
+
+# The MCP server talks JSON on stdout: never update or print anything first.
+if [ $mcp = 0 ] && [ "${ROBLOX_STUDIO_NO_UPDATE:-0}" != 1 ]; then
+    [ -e "$versions/current/RobloxStudioBeta.exe" ] || say "Downloading Roblox Studio (about 1 GB), this takes a while..."
+    rc=0
+    python3 "$libexec/roblox-studio-update" "$versions" >>"$logdir/update.log" 2>&1 || rc=$?
+    case $rc in
+        0) ;;
+        2) say "Could not check for updates; starting the installed version." ;;
+        *) say "Could not download Roblox Studio. See $logdir/update.log"; exit 1 ;;
+    esac
+fi
+
+exe=$versions/current/RobloxStudioBeta.exe
+[ -f "$exe" ] || { say "Roblox Studio is not installed. See $logdir/update.log"; exit 1; }
+
+if [ $mcp = 1 ]; then
+    exec "$wb" "$versions/current/StudioMCP.exe" --stdio "$@" 2>>"$logdir/mcp.log"
+fi
+
+# The sign-in callback and roblox-studio: links reach Studio through the
+# prefix's URL handlers, as the Windows installer registers them. The path goes
+# through the current link, so it survives updates.
+if [ ! -e "$data/.protocols" ]; then
+    WINBRIDGE=$wb "$(dirname "$(readlink -f "$wb")")/register-url-protocol.sh" --no-xdg \
+        roblox-studio "$exe" roblox-studio-auth >>"$logdir/update.log" 2>&1 && : >"$data/.protocols" || true
+fi
+
+# A place file from the file manager opens in Studio.
+if [ $# -ge 1 ] && [ -f "$1" ]; then
+    case $1 in
+        *.rbxl|*.rbxlx)
+            f=$(readlink -f "$1"); shift
+            set -- -task EditFile -localPlaceFile "Z:$(printf '%s' "$f" | tr '/' '\\')" "$@" ;;
+    esac
+fi
+
+exec "$wb" "$exe" "$@" >"$logdir/studio.log" 2>&1

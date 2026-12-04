@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Roblox
+GenericName=Game Platform
+Comment=Roblox's macOS client running on Rosemary
+Exec=roblox-player %u
+Icon=roblox-player
+Terminal=false
+Categories=Game;
+MimeType=x-scheme-handler/roblox-player;x-scheme-handler/roblox;
+StartupWMClass=roblox-player
+Keywords=roblox;game;

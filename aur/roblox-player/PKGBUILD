@@ -1,0 +1,59 @@
+# Maintainer: H4K0R <https://github.com/victorcarmo2003>
+
+pkgname=roblox-player
+pkgver=0.1.0
+pkgrel=1
+_rosemary_commit=7af8f9d846c58ac699bf4189c98574dff6d2e9dd
+pkgdesc="Launcher for Roblox's macOS client on Linux through Rosemary; downloads the client from Roblox"
+arch=(x86_64)
+url="https://github.com/victorcarmo2003/roblox-linux"
+license=(LGPL-2.1-or-later GPL-3.0-only)
+depends=(
+    sh
+    curl
+    libarchive
+    glibc
+    gcc-libs
+    zlib
+    libxkbcommon
+    sdl3
+    vulkan-icd-loader
+    openal
+    webkitgtk-6.0
+    glib-networking
+)
+makedepends=(git cargo pkgconf)
+optdepends=(
+    'vulkan-driver: Metal rendering'
+    'libnotify: download notifications'
+    'gamemode: run with ROBLOX_PLAYER_WRAPPER=gamemoderun'
+)
+options=(!lto !debug)
+source=("roblox-linux-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
+        "rosemary::git+https://github.com/Studstrap/rosemary-stud.git#commit=$_rosemary_commit")
+sha256sums=('SKIP'
+            'SKIP')
+
+prepare() {
+    cd rosemary
+    export RUSTUP_TOOLCHAIN=stable
+    cargo fetch --locked --target "$(rustc --print host-tuple)"
+}
+
+build() {
+    cd rosemary
+    export RUSTUP_TOOLCHAIN=stable
+    export CARGO_TARGET_DIR=target
+    cargo build --frozen --release --bin rosemary
+}
+
+package() {
+    install -Dm755 rosemary/target/release/rosemary "$pkgdir/usr/lib/roblox-player/rosemary"
+    install -Dm644 rosemary/LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE.rosemary"
+
+    cd "roblox-linux-$pkgver/roblox-player"
+    install -Dm755 roblox-player "$pkgdir/usr/bin/roblox-player"
+    install -Dm644 roblox-player.desktop "$pkgdir/usr/share/applications/roblox-player.desktop"
+    install -Dm644 roblox-player.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/roblox-player.svg"
+    install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}

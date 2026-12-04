@@ -1,0 +1,53 @@
+# Maintainer: H4K0R <https://github.com/victorcarmo2003>
+
+pkgname=winbridge-git
+pkgver=r0.0000000
+pkgrel=1
+pkgdesc="Windows compatibility layer for Linux written from scratch in C and assembly (not Wine)"
+arch=(x86_64)
+url="https://github.com/victorcarmo2003/winbridge"
+license=(LGPL-2.1-or-later)
+depends=(
+    glibc
+    wayland
+    libxkbcommon
+    freetype2
+    fontconfig
+    libglvnd
+    vulkan-icd-loader
+    openssl-3
+)
+makedepends=(git python mingw-w64-gcc meson ninja glslang)
+optdepends=(
+    'libpulse: sound'
+    'vulkan-driver: Direct3D and Vulkan'
+)
+provides=(winbridge)
+conflicts=(winbridge)
+options=(!lto !debug !strip)
+source=("winbridge::git+https://github.com/victorcarmo2003/winbridge.git#branch=cachyos-build")
+sha256sums=('SKIP')
+
+pkgver() {
+    cd winbridge
+    printf "r%s.%s" "$(git rev-list --count HEAD)" "$(git rev-parse --short=7 HEAD)"
+}
+
+prepare() {
+    cd winbridge
+    # DXVK and its own submodules (vulkan headers, spirv, dxbc-spirv, libdisplay-info)
+    git submodule update --init --recursive
+}
+
+build() {
+    cd winbridge
+    # The PE DLLs are freestanding mingw code: keep makepkg's host CFLAGS off them.
+    unset CFLAGS CXXFLAGS LDFLAGS
+    make -j"$(nproc)"
+}
+
+package() {
+    cd winbridge
+    make install PREFIX=/usr DESTDIR="$pkgdir"
+    install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
+}
