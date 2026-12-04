@@ -120,6 +120,10 @@ case $fps in ''|*[!0-9]*) fps=0 ;; esac
 [ "$fps" = 0 ] && cap=9999 || cap=$fps
 export ROSEMARY_SCREEN_REFRESH_RATE=${ROSEMARY_SCREEN_REFRESH_RATE:-$cap}
 export ROSEMARY_METAL_PRESENTATION_MODE=${ROSEMARY_METAL_PRESENTATION_MODE:-${ROBLOX_PLAYER_VSYNC:-mailbox}}
+#   ROBLOX_PLAYER_SPIN_US=250        the main thread spins this long before sleeping in
+#                                    its run loop (0 = off): it wakes ~2000 times a
+#                                    second, and each kernel wake-up costs frame time
+export ROSEMARY_RUNLOOP_SPIN_US=${ROSEMARY_RUNLOOP_SPIN_US:-${ROBLOX_PLAYER_SPIN_US:-250}}
 export ROSEMARY_BACKGROUND_FPS=${ROSEMARY_BACKGROUND_FPS:-${ROBLOX_PLAYER_BACKGROUND_FPS:-15}}
 # Roblox's own menu stops at 240; its saved setting also takes the cap.
 for f in "$prefix"/root/Users/*/Library/Roblox/GlobalBasicSettings_*.xml; do
