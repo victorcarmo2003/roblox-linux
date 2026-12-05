@@ -5,3 +5,5 @@ aur/*/pkg/
 aur/*/rosemary/
 aur/*/winbridge/
 aur/*/roblox-linux-*/
+.repo-build/
+__pycache__/

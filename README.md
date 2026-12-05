@@ -7,22 +7,24 @@ Two small launchers to run Roblox on Linux, packaged for Arch Linux:
 | `roblox-player` | Roblox's **macOS** client (the desktop player) | [Rosemary](https://github.com/microlift/rosemary) (Stud's branch, with its Roblox fixes) |
 | `roblox-studio` | Roblox **Studio for Windows** | [WinBridge](https://github.com/victorcarmo2003/winbridge) |
 
-While AUR registration is closed, the packages come from this project's own
-pacman repository (built from the PKGBUILDs in [`aur/`](aur), unsigned for now).
-Add it to `/etc/pacman.conf`:
-
-```ini
-[roblox-linux]
-SigLevel = Optional TrustAll
-Server = https://github.com/victorcarmo2003/roblox-linux/releases/download/repo
-```
+Install (Arch Linux and derivatives; asks for your password for pacman):
 
 ```sh
-sudo pacman -Sy roblox-studio roblox-player
+curl -fsSL https://victorcarmo2003.github.io/roblox-linux/install.sh | sh -s player   # Roblox
+curl -fsSL https://victorcarmo2003.github.io/roblox-linux/install.sh | sh -s studio   # Roblox Studio
 ```
 
-Or build them yourself: `cd aur/<package> && makepkg -si` (`winbridge-git`
-first for Studio).
+The first time, either command also sets up the base: this project's pacman
+repository on GitHub Pages (built from the PKGBUILDs in [`aur/`](aur), unsigned
+for now), WinBridge, a keyring so browser logins are kept, and under Hyprland
+rules that keep Roblox windows solid. After that the packages update with the
+system (`sudo pacman -Syu`, yay, paru). `... | sh -s remove` takes it all out
+except your Roblox data. [`install.sh`](install.sh) is short; read it first if
+you like. Or build them yourself: `cd aur/<package> && makepkg -si`
+(`winbridge-git` first for Studio).
+
+Maintainers: `tools/publish-repo.sh` builds the packages and publishes the
+repository and the installer to the `gh-pages` branch.
 
 Both download the client **from Roblox's own servers** on first start and
 update it before each start. No Roblox file is shipped here, and the client is

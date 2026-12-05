@@ -1,7 +1,7 @@
 # Maintainer: H4K0R <https://github.com/victorcarmo2003>
 
 pkgname=roblox-player
-pkgver=0.2.0
+pkgver=0.3.0
 pkgrel=1
 # Build Rosemary for this machine's CPU (-C target-cpu=native, panic=abort):
 # faster, but the package then only runs on CPUs like the one that built it.

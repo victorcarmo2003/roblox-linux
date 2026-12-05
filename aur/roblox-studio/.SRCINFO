@@ -1,6 +1,6 @@
 pkgbase = roblox-studio
 	pkgdesc = Launcher for Roblox Studio (Windows) on Linux through WinBridge; downloads Studio from Roblox
-	pkgver = 0.2.0
+	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/victorcarmo2003/roblox-linux
 	arch = any
@@ -9,7 +9,7 @@ pkgbase = roblox-studio
 	depends = python
 	depends = sh
 	optdepends = libnotify: download notifications
-	source = roblox-linux-0.2.0.tar.gz::https://github.com/victorcarmo2003/roblox-linux/archive/refs/tags/v0.2.0.tar.gz
+	source = roblox-linux-0.3.0.tar.gz::https://github.com/victorcarmo2003/roblox-linux/archive/refs/tags/v0.3.0.tar.gz
 	sha256sums = SKIP
 
 pkgname = roblox-studio

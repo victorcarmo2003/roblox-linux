@@ -1,6 +1,6 @@
 pkgbase = roblox-player
 	pkgdesc = Launcher for Roblox's macOS client on Linux through Rosemary; downloads the client from Roblox
-	pkgver = 0.2.0
+	pkgver = 0.3.0
 	pkgrel = 1
 	url = https://github.com/victorcarmo2003/roblox-linux
 	arch = x86_64
@@ -27,7 +27,7 @@ pkgbase = roblox-player
 	optdepends = gamemode: run with ROBLOX_PLAYER_WRAPPER=gamemoderun
 	options = !lto
 	options = !debug
-	source = roblox-linux-0.2.0.tar.gz::https://github.com/victorcarmo2003/roblox-linux/archive/refs/tags/v0.2.0.tar.gz
+	source = roblox-linux-0.3.0.tar.gz::https://github.com/victorcarmo2003/roblox-linux/archive/refs/tags/v0.3.0.tar.gz
 	source = rosemary::git+https://github.com/Studstrap/rosemary-stud.git#commit=7af8f9d846c58ac699bf4189c98574dff6d2e9dd
 	sha256sums = SKIP
 	sha256sums = SKIP
