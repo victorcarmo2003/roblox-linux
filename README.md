@@ -80,7 +80,8 @@ Open **Roblox** from the app menu, or join an experience from the website.
   with the key `roblox`, and put `client_id=<Application ID>` in
   `~/.config/roblox-player/presence.conf`.
   - `roblox-player presence on|off|status`
-  - `roblox-player privacy full|minimal|hide <placeId>|show <placeId>`
+  - `roblox-player privacy on|off|hide <placeId>|show <placeId>`: `on` shows only
+    "Roblox" and the time (no game, icon or players), `off` shows everything.
   - `join_button=yes` in the file adds a button that joins your server.
 - Settings in `~/.config/roblox-player/config` (frame cap, VSync mode, wrapper
   such as `gamemoderun` or `gamescope --`); FastFlags as a JSON object in

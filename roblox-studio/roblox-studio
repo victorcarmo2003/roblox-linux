@@ -4,7 +4,7 @@
 #
 #   roblox-studio [roblox-studio:... | roblox-studio-auth:... | file.rbxl | args...]
 #   roblox-studio --mcp [args...]     Studio's MCP server (StudioMCP.exe) on stdio
-#   roblox-studio presence on|off|status, privacy full|minimal|hide|show, help
+#   roblox-studio presence on|off|status, privacy on|off|hide|show, help
 #
 # Discord Rich Presence: with client_id=<Discord application id> in
 # ~/.config/winbridge/studio-presence.conf, the place and time show on Discord
@@ -50,8 +50,15 @@ esac
 mcp=0
 if [ "${1:-}" = "--mcp" ]; then mcp=1; shift; fi
 
+# A sign-in callback (roblox-studio-auth:) or a roblox-studio: link goes straight
+# to the Studio that is waiting for it: no update check (several callbacks at once
+# would race on the download), no second presence, and the running Studio's log
+# stays.
+link=0
+case "${1:-}" in roblox-studio-auth:*|roblox-studio:*) link=1 ;; esac
+
 # The MCP server talks JSON on stdout: never update or print anything first.
-if [ $mcp = 0 ] && [ "${ROBLOX_STUDIO_NO_UPDATE:-0}" != 1 ]; then
+if [ $mcp = 0 ] && [ $link = 0 ] && [ "${ROBLOX_STUDIO_NO_UPDATE:-0}" != 1 ]; then
     [ -e "$versions/current/RobloxStudioBeta.exe" ] || say "Downloading Roblox Studio (about 1 GB), this takes a while..."
     rc=0
     python3 "$libexec/roblox-studio-update" "$versions" >>"$logdir/update.log" 2>&1 || rc=$?
@@ -72,8 +79,11 @@ fi
 # The sign-in callback and roblox-studio: links reach Studio through the
 # prefix's URL handlers, as the Windows installer registers them. The path goes
 # through the current link, so it survives updates.
-if [ ! -e "$data/.protocols" ]; then
-    WINBRIDGE=$wb "$(dirname "$(readlink -f "$wb")")/register-url-protocol.sh" --no-xdg \
+wbdir=$(dirname "$(readlink -f "$wb")")
+reg=$wbdir/tools/register-url-protocol.sh
+[ -f "$reg" ] || reg=$wbdir/register-url-protocol.sh
+if [ ! -e "$data/.protocols" ] && [ -f "$reg" ]; then
+    WINBRIDGE=$wb sh "$reg" --no-xdg \
         roblox-studio "$exe" roblox-studio-auth >>"$logdir/update.log" 2>&1 && : >"$data/.protocols" || true
 fi
 
@@ -87,6 +97,9 @@ if [ $# -ge 1 ] && [ -f "$1" ]; then
 fi
 
 conf=${XDG_CONFIG_HOME:-$HOME/.config}/winbridge/studio-presence.conf
+if [ $link = 1 ]; then
+    exec "$wb" "$exe" "$@" >>"$logdir/links.log" 2>&1
+fi
 if [ "${ROBLOX_STUDIO_NO_PRESENCE:-0}" != 1 ] && [ -f "$conf" ]; then
     python3 -I "$libexec/studio-presence" $$ >>"$logdir/presence.log" 2>&1 &
 fi

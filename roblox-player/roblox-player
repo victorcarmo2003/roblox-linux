@@ -3,7 +3,7 @@
 # roblox-player - run Roblox's macOS client on Linux through Rosemary.
 #
 #   roblox-player [roblox-player:... | roblox:... | args...]
-#   roblox-player presence on|off|status, privacy full|minimal|hide|show, help
+#   roblox-player presence on|off|status, privacy on|off|hide|show, help
 #
 # The client is downloaded, unmodified, from Roblox's CDN into
 # ~/.local/share/roblox-player and updated before each start. Nothing from

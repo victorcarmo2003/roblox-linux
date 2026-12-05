@@ -8,5 +8,5 @@ Icon=roblox-studio
 Terminal=false
 Categories=Development;IDE;Game;
 MimeType=x-scheme-handler/roblox-studio;x-scheme-handler/roblox-studio-auth;application/x-roblox-rbxl;application/x-roblox-rbxlx;
-StartupWMClass=RobloxStudioBeta.exe
+StartupWMClass=robloxstudiobeta.exe
 Keywords=roblox;studio;luau;

@@ -9,6 +9,7 @@ points DIR/current at it and removes older versions. Exits 0 when the current
 version is installed (or already was), 2 when Roblox could not be reached but
 an older install is still there to run, and 1 otherwise.
 """
+import fcntl
 import hashlib
 import io
 import json
@@ -156,6 +157,9 @@ def main():
     root = os.path.abspath(os.path.expanduser(
         sys.argv[1] if len(sys.argv) > 1 else "~/.local/share/roblox-studio/versions"))
     os.makedirs(root, exist_ok=True)
+    # one download at a time: a second launcher waits here and then finds it done
+    lock = open(os.path.join(root, ".lock"), "w")
+    fcntl.flock(lock, fcntl.LOCK_EX)
     have = os.path.isfile(os.path.join(root, "current", "RobloxStudioBeta.exe"))
     try:
         upload, readable = served_version()
@@ -163,6 +167,7 @@ def main():
         print(f"roblox-studio-update: could not reach Roblox ({e})", file=sys.stderr)
         return 2 if have else 1
     if have and os.path.realpath(os.path.join(root, "current")) == os.path.join(root, upload):
+        shutil.rmtree(os.path.join(root, upload + ".partial"), ignore_errors=True)
         return 0
     try:
         install(root, upload, readable)

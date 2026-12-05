@@ -3,7 +3,7 @@
 
     player-presence PID                      run while PID (the launcher) lives
     player-presence presence on|off|status
-    player-presence privacy full|minimal|hide <placeId>|show <placeId>
+    player-presence privacy on|off|hide <placeId>|show <placeId>
     player-presence icon APPICON.icns        install the client's own icon
 
 In a game it shows the experience's name, its icon as the large image, the
@@ -19,8 +19,8 @@ Configuration in ~/.config/roblox-player/presence.conf (key=value lines):
     client_id=<Application ID of a Discord app, e.g. one named "Roblox">
     small_image=<asset key of the Roblox icon in that app, default "roblox">
     enabled=yes | no
-    privacy=full | minimal   (minimal: only "Roblox" and the time)
-    private_places=<comma-separated placeIds always shown as minimal>
+    privacy=on | off   (on: only "Roblox" and the time, no game or icon; off: everything)
+    private_places=<comma-separated placeIds always shown as privacy on>
     join_button=no | yes     (yes: a button that joins your server)
 Without client_id (nor ROBLOX_PLAYER_DISCORD_CLIENT_ID) it does nothing. The
 mode is read again every 5 s, so `roblox-player presence off` takes effect at
@@ -84,20 +84,25 @@ def write_config(change):
         f.write("\n".join(lines) + "\n")
 
 
+def privacy_on(c):
+    """privacy on (formerly "minimal") hides the game and its icon"""
+    return c.get("privacy", "off") in ("on", "minimal")
+
+
 def private(c):
     return [p for p in c.get("private_places", "").replace(" ", "").split(",") if p]
 
 
 USAGE = """usage:
   roblox-player presence on|off|status     turn Discord Rich Presence on or off (at once)
-  roblox-player privacy full|minimal       full: game, icon and players; minimal: only "Roblox" and the time
-  roblox-player privacy hide <placeId>     always show that place as minimal
+  roblox-player privacy on|off             on: only "Roblox" and the time; off: game, icon and players too
+  roblox-player privacy hide <placeId>     always show that place as privacy on
   roblox-player privacy show <placeId>     take it off the list"""
 
 
 def status(c):
     print(f"presence: {'off' if c.get('enabled', 'yes') == 'no' else 'on'}")
-    print(f"privacy:  {c.get('privacy', 'full')}")
+    print(f"privacy:  {'on' if privacy_on(c) else 'off'}")
     print(f"hidden places: {', '.join(private(c)) or '(none)'}")
     if not c.get("client_id"):
         print(f"note: no client_id in {CONF}; Rich Presence does not run")
@@ -116,9 +121,10 @@ def command(group, args):
         write_config({"enabled": "yes" if action == "on" else "no"})
         print(f"Rich Presence {action}")
         return 0
-    if group == "privacy" and action in ("full", "minimal"):
-        write_config({"privacy": action})
-        print("privacy " + action)
+    if group == "privacy" and action in ("on", "off", "full", "minimal"):
+        on = action in ("on", "minimal")
+        write_config({"privacy": "on" if on else "off"})
+        print("privacy " + ("on: only Roblox and the time" if on else "off: game, icon and players too"))
         return 0
     if group == "privacy" and action in ("hide", "show") and len(args) == 2 and args[1].isdigit():
         places = private(c)
@@ -363,15 +369,15 @@ def alive(pid):
 
 
 def build(c, log, started, count):
-    mode = "off" if c.get("enabled", "yes") == "no" else c.get("privacy", "full")
-    if mode == "off":
+    if c.get("enabled", "yes") == "no":
         return None
     small = c.get("small_image", "roblox")
+    if privacy_on(c) or (log.place and log.place in private(c)):
+        # only "Roblox" (the application's name) and the time
+        return {"timestamps": {"start": log.since if log.place else started},
+                "assets": {"large_image": small, "large_text": "Roblox"}}
     if not log.place:
         return {"details": "No menu", "timestamps": {"start": started},
-                "assets": {"large_image": small, "large_text": "Roblox"}}
-    if mode == "minimal" or log.place in private(c):
-        return {"details": "Jogando", "timestamps": {"start": log.since},
                 "assets": {"large_image": small, "large_text": "Roblox"}}
     g = game(log.place)
     name, _, top, icon = g or ("Roblox", None, 0, None)
