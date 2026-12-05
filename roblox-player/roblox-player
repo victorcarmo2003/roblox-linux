@@ -191,6 +191,15 @@ export ROSEMARY_PREFIX_SETUP=download
 export ROSEMARY_PROC_TRANSLATED=0
 export ROSEMARY_REFUSED_PROGRAMS=RobloxPlayerInstaller:RobloxStudioInstaller
 export ROSEMARY_STATUS_ITEMS=${ROSEMARY_STATUS_ITEMS:-0}
+# Linux look and keys instead of the Mac ones: the window manager draws the window (no
+# Mac titlebar with its traffic lights), no Mac menu bar (Roblox, File, Window...), and
+# Ctrl+A/C/V/X/Y/Z act as Cmd+ so copy and paste work as on Windows; Ctrl alone and every
+# other Ctrl chord still reach the game as Ctrl. ROBLOX_PLAYER_MAC_UI=1 keeps the Mac ones.
+if [ "${ROBLOX_PLAYER_MAC_UI:-0}" != 1 ]; then
+    export ROSEMARY_DECORATIONS=${ROSEMARY_DECORATIONS:-server}
+    export ROSEMARY_MENU=${ROSEMARY_MENU:-none}
+    export ROSEMARY_COMMAND_KEY=${ROSEMARY_COMMAND_KEY:-super+ctrl:edit}
+fi
 export SDL_APP_ID=roblox-player
 export SDL_APP_NAME=Roblox
 

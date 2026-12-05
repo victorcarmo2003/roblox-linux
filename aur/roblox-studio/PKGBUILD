@@ -1,7 +1,7 @@
 # Maintainer: H4K0R <https://github.com/victorcarmo2003>
 
 pkgname=roblox-studio
-pkgver=0.1.0
+pkgver=0.2.0
 pkgrel=1
 pkgdesc="Launcher for Roblox Studio (Windows) on Linux through WinBridge; downloads Studio from Roblox"
 arch=(any)
@@ -16,6 +16,7 @@ package() {
     cd "roblox-linux-$pkgver/roblox-studio"
     install -Dm755 roblox-studio "$pkgdir/usr/bin/roblox-studio"
     install -Dm755 roblox-studio-update "$pkgdir/usr/lib/roblox-studio/roblox-studio-update"
+    install -Dm755 studio-presence "$pkgdir/usr/lib/roblox-studio/studio-presence"
     install -Dm644 roblox-studio.desktop "$pkgdir/usr/share/applications/roblox-studio.desktop"
     install -Dm644 roblox-studio.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/roblox-studio.svg"
     install -Dm644 ../shared/roblox-place.xml "$pkgdir/usr/share/mime/packages/roblox-studio.xml"

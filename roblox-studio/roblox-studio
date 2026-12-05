@@ -4,6 +4,11 @@
 #
 #   roblox-studio [roblox-studio:... | roblox-studio-auth:... | file.rbxl | args...]
 #   roblox-studio --mcp [args...]     Studio's MCP server (StudioMCP.exe) on stdio
+#   roblox-studio presence on|off|status, privacy full|minimal|hide|show, help
+#
+# Discord Rich Presence: with client_id=<Discord application id> in
+# ~/.config/winbridge/studio-presence.conf, the place and time show on Discord
+# while Studio runs (ROBLOX_STUDIO_NO_PRESENCE=1 skips it).
 #
 # Studio is downloaded from Roblox's CDN into ~/.local/share/roblox-studio and
 # updated before each start. Nothing from Roblox is shipped in the package.
@@ -28,6 +33,10 @@ say() {
         notify-send -a "Roblox Studio" -i roblox-studio "Roblox Studio" "$*" 2>/dev/null || true
     fi
 }
+
+case "${1:-}" in
+    presence|privacy|help|--help|-h) exec python3 -I "$libexec/studio-presence" "$@" ;;
+esac
 
 mcp=0
 if [ "${1:-}" = "--mcp" ]; then mcp=1; shift; fi
@@ -66,6 +75,11 @@ if [ $# -ge 1 ] && [ -f "$1" ]; then
             f=$(readlink -f "$1"); shift
             set -- -task EditFile -localPlaceFile "Z:$(printf '%s' "$f" | tr '/' '\\')" "$@" ;;
     esac
+fi
+
+conf=${XDG_CONFIG_HOME:-$HOME/.config}/winbridge/studio-presence.conf
+if [ "${ROBLOX_STUDIO_NO_PRESENCE:-0}" != 1 ] && [ -f "$conf" ]; then
+    python3 -I "$libexec/studio-presence" $$ >>"$logdir/presence.log" 2>&1 &
 fi
 
 exec "$wb" "$exe" "$@" >"$logdir/studio.log" 2>&1
