@@ -2,12 +2,12 @@
 
 pkgname=roblox-player
 pkgver=0.3.0
-pkgrel=1
+pkgrel=2
 # Build Rosemary for this machine's CPU (-C target-cpu=native, panic=abort):
 # faster, but the package then only runs on CPUs like the one that built it.
 # Use `_native=1 makepkg -si`, or set it to 1 below when yay shows the PKGBUILD.
 : "${_native:=0}"
-_rosemary_commit=7af8f9d846c58ac699bf4189c98574dff6d2e9dd
+_rosemary_commit=d9e9cab04cea72ffe78dab982eb076abeb1b0ea7
 pkgdesc="Launcher for Roblox's macOS client on Linux through Rosemary; downloads the client from Roblox"
 arch=(x86_64)
 url="https://github.com/victorcarmo2003/roblox-linux"
@@ -35,7 +35,7 @@ optdepends=(
 )
 options=(!lto !debug)
 source=("roblox-linux-$pkgver.tar.gz::$url/archive/refs/tags/v$pkgver.tar.gz"
-        "rosemary::git+https://github.com/Studstrap/rosemary-stud.git#commit=$_rosemary_commit")
+        "rosemary::git+https://github.com/victorcarmo2003/rosemary.git#commit=$_rosemary_commit")
 sha256sums=('SKIP'
             'SKIP')
 

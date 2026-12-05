@@ -14,7 +14,7 @@
 
 | | Package | Runs | Through |
 |:---:|---|---|---|
-| <img src="https://upload.wikimedia.org/wikipedia/commons/f/f2/Roblox_%282025%29_%28App_Icon%29.svg" width="32"> | `roblox-player` | Roblox's **macOS** client (the desktop player) | [Rosemary](https://github.com/microlift/rosemary) (Stud's branch, with its Roblox fixes) |
+| <img src="https://upload.wikimedia.org/wikipedia/commons/f/f2/Roblox_%282025%29_%28App_Icon%29.svg" width="32"> | `roblox-player` | Roblox's **macOS** client (the desktop player) | [Rosemary](https://github.com/victorcarmo2003/rosemary) (with Stud's Roblox fixes and our performance work) |
 | <img src="https://upload.wikimedia.org/wikipedia/commons/e/ee/Roblox_Studio_icon_2025.svg" width="32"> | `roblox-studio` | Roblox **Studio for Windows** | [WinBridge](https://github.com/victorcarmo2003/winbridge) |
 
 ## Install
