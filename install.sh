@@ -30,7 +30,8 @@ command -v sudo >/dev/null 2>&1 || { command -v doas >/dev/null 2>&1 && sudo=doa
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}
 data=${XDG_DATA_HOME:-$HOME/.local/share}
-mark="# added by roblox-linux install.sh"
+tag="added by roblox-linux install.sh"
+mark="# $tag"
 
 repo_present() { grep -q "^\[$REPO\]" /etc/pacman.conf; }
 
@@ -64,7 +65,7 @@ if io.open("/usr/lib/pam_kwallet_init") then
     hl.on("hyprland.start", function() hl.exec_cmd("/usr/lib/pam_kwallet_init") end)
 end
 EOF
-        line="pcall(dofile, os.getenv(\"HOME\") .. \"/.config/hypr/roblox-linux.lua\") $mark"
+        line="pcall(dofile, os.getenv(\"HOME\") .. \"/.config/hypr/roblox-linux.lua\") -- $tag"
         main=$hypr/hyprland.lua
     else
         file=$hypr/roblox-linux.conf
@@ -80,7 +81,7 @@ EOF
         main=$hypr/hyprland.conf
     fi
     [ -f "$main" ] || return 0
-    grep -qF "$mark" "$main" || printf '\n%s\n' "$line" >>"$main"
+    grep -qF "$tag" "$main" || printf '\n%s\n' "$line" >>"$main"
     say "Hyprland: Roblox windows stay solid ($file)"
 }
 
@@ -93,7 +94,7 @@ remove() {
         say "removed the packages and the [$REPO] repository"
     fi
     for f in "$config/hypr/hyprland.lua" "$config/hypr/hyprland.conf"; do
-        [ -f "$f" ] && sed -i "/$mark/d" "$f"
+        [ -f "$f" ] && sed -i "/$tag/d" "$f"
     done
     rm -f "$config/hypr/roblox-linux.lua" "$config/hypr/roblox-linux.conf"
     say "Your Roblox data stays in $data/roblox-player and $data/roblox-studio; delete them yourself if you want."
