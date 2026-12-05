@@ -7,6 +7,7 @@
 #   https://victorcarmo2003.github.io/roblox-linux/x86_64/roblox-linux.db ...
 #
 #   tools/publish-repo.sh [package...]    default: every package in aur/
+#   tools/publish-repo.sh --site          only install.sh and the page
 #
 # Run from a clean checkout whose tag v<pkgver> is already pushed (the PKGBUILDs
 # build from it). Keeps only the newest build of each package. Needs makepkg,
@@ -20,6 +21,7 @@ arch=x86_64
 db=roblox-linux
 
 [ $# -gt 0 ] || set -- winbridge-git roblox-player roblox-studio
+[ "$1" = --site ] && set --
 
 mkdir -p "$work"
 rm -rf "$site"
@@ -72,7 +74,7 @@ git -C "$site" add -A
 if git -C "$site" diff --cached --quiet; then
     echo "nothing changed"
 else
-    git -C "$site" commit -q -m "repo: $*"
+    git -C "$site" commit -q -m "repo: ${*:-site}"
     git -C "$site" push -q origin gh-pages
     echo "published: https://victorcarmo2003.github.io/roblox-linux/"
 fi
