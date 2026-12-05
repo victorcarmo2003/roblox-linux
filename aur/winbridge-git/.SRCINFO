@@ -1,0 +1,32 @@
+pkgbase = winbridge-git
+	pkgdesc = Windows compatibility layer for Linux written from scratch in C and assembly (not Wine)
+	pkgver = r0.0000000
+	pkgrel = 1
+	url = https://github.com/victorcarmo2003/winbridge
+	arch = x86_64
+	license = LGPL-2.1-or-later
+	makedepends = git
+	makedepends = python
+	makedepends = mingw-w64-gcc
+	makedepends = meson
+	makedepends = ninja
+	makedepends = glslang
+	depends = glibc
+	depends = wayland
+	depends = libxkbcommon
+	depends = freetype2
+	depends = fontconfig
+	depends = libglvnd
+	depends = vulkan-icd-loader
+	depends = openssl-3
+	optdepends = libpulse: sound
+	optdepends = vulkan-driver: Direct3D and Vulkan
+	provides = winbridge
+	conflicts = winbridge
+	options = !lto
+	options = !debug
+	options = !strip
+	source = winbridge::git+https://github.com/victorcarmo2003/winbridge.git#branch=cachyos-build
+	sha256sums = SKIP
+
+pkgname = winbridge-git
