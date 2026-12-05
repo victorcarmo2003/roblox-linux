@@ -9,7 +9,8 @@
 # Roblox is shipped in the package.
 #
 # FastFlags: put a JSON object in ~/.config/roblox-player/fflags.json; it is
-# copied to the client's ClientSettings/ClientAppSettings.json at each start.
+# merged with this launcher's defaults (yours win) into the client's
+# ClientSettings/ClientAppSettings.json at each start.
 #
 # Environment: ROBLOX_PLAYER_ROSEMARY (the rosemary binary), ROBLOX_PLAYER_DATA
 # (data dir), ROBLOX_PLAYER_NO_UPDATE=1 (skip the update check),
@@ -105,8 +106,33 @@ app=$clients/current/RobloxPlayer.app
 
 settings=$app/Contents/MacOS/ClientSettings
 mkdir -p "$settings"
+# FastFlags this launcher sets unless fflags.json names the same flag
+# (ROBLOX_PLAYER_DEFAULT_FFLAGS=0 turns them all off):
+#   UITexture*MaxFrameJobCount: how many ViewportFrames the macOS client
+#   re-renders a frame. Its own value is low enough that a screen with a few
+#   dozen of them (an inventory bar, a lobby) updates each one only every
+#   second or two, so a spinning model in one stutters or jumps, where the
+#   Windows client keeps them all smooth.
+defaults='"FIntUITextureLowMaxFrameJobCount": 64
+"FIntUITextureMediumMaxFrameJobCount": 64
+"FIntUITextureHighMaxFrameJobCount": 64'
+[ "${ROBLOX_PLAYER_DEFAULT_FFLAGS:-1}" = 0 ] && defaults=
+user=
 if [ -f "$config/fflags.json" ]; then
-    cp -f "$config/fflags.json" "$settings/ClientAppSettings.json"
+    user=$(cat "$config/fflags.json")
+    user=${user#*\{}    # the object's members, without its braces
+    user=${user%\}*}
+fi
+flags=$(printf '%s\n' "$defaults" | while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    key=${line%%:*}
+    printf '%s\n' "$user" | grep -qF "$key" || printf '%s,\n' "$line"
+done)
+if [ -n "$flags" ] || [ -n "$(printf '%s' "$user" | tr -d '[:space:]')" ]; then
+    body=$(printf '%s\n%s\n' "$flags" "$user" | sed '/^[[:space:]]*$/d')
+    # the last default keeps its comma only when the user's flags follow it
+    [ -z "$(printf '%s' "$user" | tr -d '[:space:]')" ] && body=$(printf '%s\n' "$body" | sed '$s/,[[:space:]]*$//')
+    printf '{\n%s\n}\n' "$body" >"$settings/ClientAppSettings.json"
 else
     rm -f "$settings/ClientAppSettings.json"
 fi
@@ -130,6 +156,10 @@ export ROSEMARY_METAL_PRESENTATION_MODE=${ROSEMARY_METAL_PRESENTATION_MODE:-${RO
 #                                    second, and each kernel wake-up costs frame time
 export ROSEMARY_RUNLOOP_SPIN_US=${ROSEMARY_RUNLOOP_SPIN_US:-${ROBLOX_PLAYER_SPIN_US:-250}}
 export ROSEMARY_BACKGROUND_FPS=${ROSEMARY_BACKGROUND_FPS:-${ROBLOX_PLAYER_BACKGROUND_FPS:-15}}
+#   ROBLOX_PLAYER_DEFERRED=1         record Vulkan commands on Rosemary's submission thread
+#                                    rather than the client's render thread (needs a
+#                                    Rosemary with ROSEMARY_METAL_DEFERRED)
+export ROSEMARY_METAL_DEFERRED=${ROSEMARY_METAL_DEFERRED:-${ROBLOX_PLAYER_DEFERRED:-0}}
 # Roblox's own menu stops at 240; its saved setting also takes the cap.
 for f in "$prefix"/root/Users/*/Library/Roblox/GlobalBasicSettings_*.xml; do
     [ -f "$f" ] && sed -i "s|<int name=\"FramerateCap\">[^<]*</int>|<int name=\"FramerateCap\">$cap</int>|" "$f"
