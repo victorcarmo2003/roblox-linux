@@ -1,0 +1,441 @@
+#!/usr/bin/env python3
+"""Discord Rich Presence for the Roblox player (macOS client on Rosemary).
+
+    player-presence PID                      run while PID (the launcher) lives
+    player-presence presence on|off|status
+    player-presence privacy full|minimal|hide <placeId>|show <placeId>
+    player-presence icon APPICON.icns        install the client's own icon
+
+In a game it shows the experience's name, its icon as the large image, the
+Roblox icon as the small one, the players in your server out of its maximum,
+how long you have been in it, and a button to the experience's page. In the
+app's menus it shows "Roblox" and the time since it started.
+
+Read from the client's log (~/.local/state/roblox-player/client.log): the
+place and server it joins and when it leaves. Name, icon and player count come
+from Roblox's public web APIs; the count only for public servers.
+
+Configuration in ~/.config/roblox-player/presence.conf (key=value lines):
+    client_id=<Application ID of a Discord app, e.g. one named "Roblox">
+    small_image=<asset key of the Roblox icon in that app, default "roblox">
+    enabled=yes | no
+    privacy=full | minimal   (minimal: only "Roblox" and the time)
+    private_places=<comma-separated placeIds always shown as minimal>
+    join_button=no | yes     (yes: a button that joins your server)
+Without client_id (nor ROBLOX_PLAYER_DISCORD_CLIENT_ID) it does nothing. The
+mode is read again every 5 s, so `roblox-player presence off` takes effect at
+once.
+
+Only Python's standard library.
+
+SPDX-License-Identifier: LGPL-2.1-or-later
+"""
+import calendar
+import json
+import os
+import re
+import socket
+import struct
+import sys
+import time
+import urllib.parse
+import urllib.request
+import uuid
+
+CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"),
+                    "roblox-player", "presence.conf")
+LOG = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
+                   "roblox-player", "client.log")
+AGENT = "roblox-player-linux-presence"
+
+
+def config():
+    c = {}
+    try:
+        with open(CONF) as f:
+            for line in f:
+                line = line.strip()
+                if line and not line.startswith("#") and "=" in line:
+                    k, v = line.split("=", 1)
+                    c[k.strip()] = v.strip()
+    except OSError:
+        pass
+    if os.environ.get("ROBLOX_PLAYER_DISCORD_CLIENT_ID"):
+        c["client_id"] = os.environ["ROBLOX_PLAYER_DISCORD_CLIENT_ID"]
+    return c
+
+
+def write_config(change):
+    """Replace the keys in `change` in the configuration file, keeping the rest."""
+    lines = []
+    try:
+        with open(CONF) as f:
+            lines = f.read().splitlines()
+    except OSError:
+        pass
+    left = dict(change)
+    for i, line in enumerate(lines):
+        k = line.split("=", 1)[0].strip()
+        if "=" in line and not line.lstrip().startswith("#") and k in left:
+            lines[i] = f"{k}={left.pop(k)}"
+    lines += [f"{k}={v}" for k, v in left.items()]
+    os.makedirs(os.path.dirname(CONF), exist_ok=True)
+    with open(CONF, "w") as f:
+        f.write("\n".join(lines) + "\n")
+
+
+def private(c):
+    return [p for p in c.get("private_places", "").replace(" ", "").split(",") if p]
+
+
+USAGE = """usage:
+  roblox-player presence on|off|status     turn Discord Rich Presence on or off (at once)
+  roblox-player privacy full|minimal       full: game, icon and players; minimal: only "Roblox" and the time
+  roblox-player privacy hide <placeId>     always show that place as minimal
+  roblox-player privacy show <placeId>     take it off the list"""
+
+
+def status(c):
+    print(f"presence: {'off' if c.get('enabled', 'yes') == 'no' else 'on'}")
+    print(f"privacy:  {c.get('privacy', 'full')}")
+    print(f"hidden places: {', '.join(private(c)) or '(none)'}")
+    if not c.get("client_id"):
+        print(f"note: no client_id in {CONF}; Rich Presence does not run")
+
+
+def command(group, args):
+    c = config()
+    action = args[0] if args else "status"
+    if action in ("help", "--help", "-h"):
+        print(USAGE)
+        return 0
+    if action == "status":
+        status(c)
+        return 0
+    if group == "presence" and action in ("on", "off"):
+        write_config({"enabled": "yes" if action == "on" else "no"})
+        print(f"Rich Presence {action}")
+        return 0
+    if group == "privacy" and action in ("full", "minimal"):
+        write_config({"privacy": action})
+        print("privacy " + action)
+        return 0
+    if group == "privacy" and action in ("hide", "show") and len(args) == 2 and args[1].isdigit():
+        places = private(c)
+        if action == "hide" and args[1] not in places:
+            places.append(args[1])
+        if action == "show":
+            places = [p for p in places if p != args[1]]
+        write_config({"private_places": ",".join(places)})
+        print(f"place {args[1]} {'hidden' if action == 'hide' else 'shown again'}")
+        return 0
+    print(USAGE, file=sys.stderr)
+    return 2
+
+
+def install_icon(icns):
+    """Install the PNGs inside the client's AppIcon.icns as the roblox-player
+    icon in the user's icon theme, so menus, the dock and notifications show
+    Roblox's own icon. Nothing is shipped: the icon comes from the client the
+    launcher downloaded from Roblox."""
+    try:
+        with open(icns, "rb") as f:
+            data = f.read()
+    except OSError:
+        return 1
+    if data[:4] != b"icns":
+        return 1
+    pngs = {}
+    i = 8
+    while i + 8 <= len(data):
+        n = struct.unpack(">I", data[i + 4:i + 8])[0]
+        if n < 8:
+            break
+        body = data[i + 8:i + n]
+        if body[:8] == b"\x89PNG\r\n\x1a\n" and len(body) >= 24:
+            w, h = struct.unpack(">II", body[16:24])
+            if w == h and len(body) > len(pngs.get(w, b"")):
+                pngs[w] = body
+        i += n
+    if not pngs:
+        return 1
+    base = os.path.join(os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"),
+                        "icons", "hicolor")
+    for size, png in pngs.items():
+        d = os.path.join(base, f"{size}x{size}", "apps")
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "roblox-player.png"), "wb") as f:
+            f.write(png)
+    # A user-level scalable icon wins over the packaged placeholder SVG for
+    # every size; it wraps the largest PNG.
+    big = max(pngs)
+    import base64
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" '
+           f'viewBox="0 0 {big} {big}"><image width="{big}" height="{big}" '
+           f'xlink:href="data:image/png;base64,{base64.b64encode(pngs[big]).decode()}"/></svg>\n')
+    d = os.path.join(base, "scalable", "apps")
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "roblox-player.svg"), "w") as f:
+        f.write(svg)
+    # The largest one also where a Discord app's art assets can be uploaded from.
+    data_dir = os.environ.get("ROBLOX_PLAYER_DATA") or os.path.join(
+        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "roblox-player")
+    os.makedirs(data_dir, exist_ok=True)
+    with open(os.path.join(data_dir, "roblox-icon.png"), "wb") as f:
+        f.write(pngs[big])
+    try:
+        os.utime(base)                       # icon caches look at the directory time
+    except OSError:
+        pass
+    return 0
+
+
+class Discord:
+    def __init__(self, client_id):
+        self.client_id = client_id
+        self.s = None
+
+    def connect(self):
+        run = os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}"
+        bases = [run, os.path.join(run, "app/com.discordapp.Discord"),
+                 os.path.join(run, "app/dev.vencord.Vesktop"), os.path.join(run, ".flatpak/dev.vencord.Vesktop/xdg-run"),
+                 os.path.join(run, "snap.discord"), "/tmp"]
+        for b in bases:
+            for i in range(10):
+                p = os.path.join(b, f"discord-ipc-{i}")
+                if not os.path.exists(p):
+                    continue
+                try:
+                    s = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                    s.settimeout(5)
+                    s.connect(p)
+                    self.s = s
+                    self.send(0, {"v": 1, "client_id": self.client_id})
+                    self.read()              # READY (or an error, which closes it)
+                    return True
+                except OSError:
+                    self.close()
+        return False
+
+    def send(self, op, data):
+        body = json.dumps(data).encode()
+        self.s.sendall(struct.pack("<II", op, len(body)) + body)
+
+    def read(self):
+        op, n = struct.unpack("<II", self._exact(8))
+        data = json.loads(self._exact(n) or b"{}")
+        if op == 2:                          # CLOSE
+            raise OSError(data.get("message", "closed by Discord"))
+        if data.get("evt") == "ERROR":
+            print(f"player-presence: Discord: {data.get('data')}", file=sys.stderr)
+        return data
+
+    def _exact(self, n):
+        b = b""
+        while len(b) < n:
+            p = self.s.recv(n - len(b))
+            if not p:
+                raise OSError("connection closed")
+            b += p
+        return b
+
+    def activity(self, pid, act):
+        self.send(1, {"cmd": "SET_ACTIVITY", "args": {"pid": pid, "activity": act}, "nonce": str(uuid.uuid4())})
+        self.read()
+
+    def close(self):
+        if self.s:
+            try:
+                self.s.close()
+            except OSError:
+                pass
+        self.s = None
+
+
+def get_json(url):
+    req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=10) as r:
+        return json.load(r)
+
+
+_games = {}
+
+
+def game(place):
+    """(name, universe, maxPlayers, icon URL) of a place; None while offline."""
+    if place in _games:
+        return _games[place]
+    try:
+        universe = get_json(f"https://apis.roblox.com/universes/v1/places/{place}/universe").get("universeId")
+        if not universe:
+            return None
+        info = (get_json(f"https://games.roblox.com/v1/games?universeIds={universe}").get("data") or [{}])[0]
+        icon = None
+        d = get_json(f"https://thumbnails.roblox.com/v1/games/icons?universeIds={universe}"
+                     "&size=512x512&format=Png&isCircular=false").get("data") or []
+        if d and d[0].get("state") == "Completed":
+            icon = d[0].get("imageUrl")
+    except (OSError, ValueError):
+        return None
+    _games[place] = (info.get("name") or "Roblox", universe, info.get("maxPlayers") or 0, icon)
+    return _games[place]
+
+
+def players(place, job):
+    """(playing, maxPlayers) of the public server `job`, or None: a private or
+    reserved server is not listed, and a very busy experience may have it past
+    the pages read here."""
+    cursor = ""
+    for _ in range(10):
+        url = (f"https://games.roblox.com/v1/games/{place}/servers/Public?limit=100&excludeFullGames=false"
+               + (f"&cursor={urllib.parse.quote(cursor)}" if cursor else ""))
+        try:
+            d = get_json(url)
+        except (OSError, ValueError):
+            return None
+        for s in d.get("data") or []:
+            if s.get("id") == job:
+                return s.get("playing") or 0, s.get("maxPlayers") or 0
+        cursor = d.get("nextPageCursor")
+        if not cursor:
+            return None
+        time.sleep(0.5)
+    return None
+
+
+JOIN = re.compile(rb"Joining game '([0-9a-f-]{36})' place (\d+)")
+STAMP = re.compile(rb"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)\.\d+Z")
+LEAVE = re.compile(rb"leaveUGCGame\b")
+
+
+class Log:
+    """Follows the client's log: where the player is, and since when."""
+
+    def __init__(self, path):
+        self.path = path
+        self.f = None
+        self.ino = None
+        self.buf = b""
+        self.place = self.job = None
+        self.since = int(time.time())
+
+    def poll(self):
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return
+        if self.ino != st.st_ino:            # a new session's log
+            if self.f:
+                self.f.close()
+            try:
+                self.f = open(self.path, "rb")
+            except OSError:
+                return
+            self.ino, self.buf = st.st_ino, b""
+            self.place = self.job = None
+            self.since = int(st.st_mtime) if st.st_size else int(time.time())
+        chunk = self.f.read()
+        if not chunk:
+            return
+        self.buf += chunk
+        lines = self.buf.split(b"\n")
+        self.buf = lines.pop()
+        for line in lines:
+            m = JOIN.search(line)
+            if m:
+                t = STAMP.search(line)
+                self.job, self.place = m.group(1).decode(), m.group(2).decode()
+                self.since = (calendar.timegm(time.strptime(t.group(1).decode(), "%Y-%m-%dT%H:%M:%S"))
+                              if t else int(time.time()))
+            elif self.place and LEAVE.search(line):
+                self.place = self.job = None
+                self.since = int(time.time())
+
+
+def alive(pid):
+    try:
+        os.kill(pid, 0)
+        return True
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+
+
+def build(c, log, started, count):
+    mode = "off" if c.get("enabled", "yes") == "no" else c.get("privacy", "full")
+    if mode == "off":
+        return None
+    small = c.get("small_image", "roblox")
+    if not log.place:
+        return {"details": "No menu", "timestamps": {"start": started},
+                "assets": {"large_image": small, "large_text": "Roblox"}}
+    if mode == "minimal" or log.place in private(c):
+        return {"details": "Jogando", "timestamps": {"start": log.since},
+                "assets": {"large_image": small, "large_text": "Roblox"}}
+    g = game(log.place)
+    name, _, top, icon = g or ("Roblox", None, 0, None)
+    act = {"details": name[:128], "timestamps": {"start": log.since},
+           "assets": {"large_image": icon or small, "large_text": name[:128],
+                      "small_image": small, "small_text": "Roblox no Linux"},
+           "buttons": [{"label": "Ver experiência", "url": f"https://www.roblox.com/games/{log.place}"}]}
+    if count:
+        act["state"] = "No servidor"
+        act["party"] = {"id": log.job, "size": [max(1, count[0]), max(count[1], count[0], 1)]}
+    elif top:
+        act["state"] = f"Servidor de {top} jogadores"
+    else:
+        act["state"] = "No servidor"
+    if c.get("join_button", "no") == "yes":
+        act["buttons"].append({"label": "Entrar no servidor", "url":
+                               f"https://www.roblox.com/games/start?placeId={log.place}&gameInstanceId={log.job}"})
+    return act
+
+
+def main():
+    c = config()
+    if not c.get("client_id"):
+        return
+    target = int(sys.argv[1]) if len(sys.argv) > 1 else 0
+    dry = os.environ.get("ROBLOX_PLAYER_PRESENCE_DRY") == "1"
+    d = Discord(c["client_id"])
+    log = Log(LOG)
+    started = int(time.time())
+    last, count, counted = None, None, (None, 0.0)
+    while not target or alive(target):
+        log.poll()
+        c = config()
+        if log.job != counted[0] or time.time() - counted[1] > 60:
+            count = players(log.place, log.job) if log.job else None
+            counted = (log.job, time.time())
+        act = build(c, log, started, count)
+        if dry:
+            print(json.dumps(act, ensure_ascii=False), flush=True)
+            return
+        if act != last or not d.s:
+            try:
+                if not d.s and not d.connect():
+                    time.sleep(15)
+                    continue
+                d.activity(target or os.getpid(), act)
+                last = act
+            except OSError:
+                d.close()
+        time.sleep(5)
+    if d.s:
+        try:
+            d.activity(target or os.getpid(), None)
+        except OSError:
+            pass
+        d.close()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] in ("presence", "privacy"):
+        sys.exit(command(sys.argv[1], sys.argv[2:]))
+    if len(sys.argv) > 2 and sys.argv[1] == "icon":
+        sys.exit(install_icon(sys.argv[2]))
+    try:
+        main()
+    except KeyboardInterrupt:
+        pass

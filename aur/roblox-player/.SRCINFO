@@ -21,6 +21,7 @@ pkgbase = roblox-player
 	depends = openal
 	depends = webkitgtk-6.0
 	depends = glib-networking
+	depends = python
 	optdepends = vulkan-driver: Metal rendering
 	optdepends = libnotify: download notifications
 	optdepends = gamemode: run with ROBLOX_PLAYER_WRAPPER=gamemoderun

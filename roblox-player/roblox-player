@@ -3,6 +3,7 @@
 # roblox-player - run Roblox's macOS client on Linux through Rosemary.
 #
 #   roblox-player [roblox-player:... | roblox:... | args...]
+#   roblox-player presence on|off|status, privacy full|minimal|hide|show, help
 #
 # The client is downloaded, unmodified, from Roblox's CDN into
 # ~/.local/share/roblox-player and updated before each start. Nothing from
@@ -17,6 +18,16 @@
 # ROBLOX_PLAYER_WRAPPER (a command to run the client under, e.g. "gamescope --").
 # ROSEMARY_* variables pass through to Rosemary.
 set -eu
+
+libexec=${ROBLOX_PLAYER_LIBEXEC:-/usr/lib/roblox-player}
+[ -f "$libexec/player-presence" ] || libexec=$(dirname "$(readlink -f "$0")")
+case ${1:-} in
+    presence|privacy) exec python3 -I "$libexec/player-presence" "$@" ;;
+    help|--help|-h)
+        echo "roblox-player [roblox-player:... | roblox:... | args]   start Roblox"
+        python3 -I "$libexec/player-presence" presence help | sed 1d
+        exit 0 ;;
+esac
 
 config=${XDG_CONFIG_HOME:-$HOME/.config}/roblox-player
 # ~/.config/roblox-player/config is a shell file of KEY=VALUE lines (see below).
@@ -104,6 +115,16 @@ installed || { say "Roblox is not installed. See $logdir/launcher.log"; exit 1; 
 
 app=$clients/current/RobloxPlayer.app
 
+# Roblox's own icon for menus and notifications, taken from the client just
+# downloaded (the package only ships a placeholder). Again after each update.
+icon_stamp=$data/.icon-version
+if [ "$(cat "$icon_stamp" 2>/dev/null)" != "$(readlink "$clients/current")" ] &&
+    python3 -I "$libexec/player-presence" icon "$app/Contents/Resources/AppIcon.icns" 2>>"$logdir/launcher.log"; then
+    readlink "$clients/current" >"$icon_stamp"
+    command -v gtk-update-icon-cache >/dev/null 2>&1 &&
+        gtk-update-icon-cache -qtf "${XDG_DATA_HOME:-$HOME/.local/share}/icons/hicolor" 2>/dev/null || true
+fi
+
 settings=$app/Contents/MacOS/ClientSettings
 mkdir -p "$settings"
 # FastFlags this launcher sets unless fflags.json names the same flag
@@ -174,6 +195,12 @@ export ROSEMARY_BACKGROUND_FPS=${ROSEMARY_BACKGROUND_FPS:-${ROBLOX_PLAYER_BACKGR
 #                                    default; a Rosemary without ROSEMARY_METAL_DEFERRED
 #                                    ignores it)
 export ROSEMARY_METAL_DEFERRED=${ROSEMARY_METAL_DEFERRED:-${ROBLOX_PLAYER_DEFERRED:-1}}
+#   ROBLOX_PLAYER_DEFER_ENCODE=1     also translate render passes (Metal -> Vulkan) on
+#                                    Rosemary's submission thread instead of the
+#                                    client's render thread (experimental, 0 by
+#                                    default; needs a Rosemary with
+#                                    ROSEMARY_METAL_DEFER_ENCODE)
+export ROSEMARY_METAL_DEFER_ENCODE=${ROSEMARY_METAL_DEFER_ENCODE:-${ROBLOX_PLAYER_DEFER_ENCODE:-0}}
 # Roblox's own menu stops at 240; its saved setting also takes the cap.
 for f in "$prefix"/root/Users/*/Library/Roblox/GlobalBasicSettings_*.xml; do
     [ -f "$f" ] && sed -i "s|<int name=\"FramerateCap\">[^<]*</int>|<int name=\"FramerateCap\">$cap</int>|" "$f"
@@ -219,6 +246,13 @@ for n in 2 1; do
     [ -f "$logdir/client.log.$n" ] && mv -f "$logdir/client.log.$n" "$logdir/client.log.$((n + 1))"
 done
 [ -f "$logdir/client.log" ] && mv -f "$logdir/client.log" "$logdir/client.log.1"
+
+# Discord Rich Presence: the game, its icon, the players in your server and the
+# time, while ~/.config/roblox-player/presence.conf has a client_id (see
+# player-presence). ROBLOX_PLAYER_NO_PRESENCE=1 leaves it off.
+if [ "${ROBLOX_PLAYER_NO_PRESENCE:-0}" != 1 ] && [ -f "$config/presence.conf" ]; then
+    python3 -I "$libexec/player-presence" $$ >>"$logdir/presence.log" 2>&1 </dev/null &
+fi
 
 # shellcheck disable=SC2086 # the wrapper is a command line on purpose
 exec ${ROBLOX_PLAYER_WRAPPER:-} "$rosemary" run "$app" "$@" >"$logdir/client.log" 2>&1 </dev/null

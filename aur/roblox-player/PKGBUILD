@@ -25,6 +25,7 @@ depends=(
     openal
     webkitgtk-6.0
     glib-networking
+    python
 )
 makedepends=(git cargo pkgconf)
 optdepends=(
@@ -63,6 +64,7 @@ package() {
 
     cd "roblox-linux-$pkgver/roblox-player"
     install -Dm755 roblox-player "$pkgdir/usr/bin/roblox-player"
+    install -Dm755 player-presence "$pkgdir/usr/lib/roblox-player/player-presence"
     install -Dm644 roblox-player.desktop "$pkgdir/usr/share/applications/roblox-player.desktop"
     install -Dm644 roblox-player.svg "$pkgdir/usr/share/icons/hicolor/scalable/apps/roblox-player.svg"
     install -Dm644 ../LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
