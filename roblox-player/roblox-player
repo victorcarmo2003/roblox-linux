@@ -118,6 +118,9 @@ mkdir -p "$settings"
 #   UITextureHighMaxFrameJobCount: the High tier's own budget is unlimited,
 #   which on the macOS client re-renders every ViewportFrame on the main
 #   thread each frame; 48 keeps a lobby of ~120 of them near its frame rate.
+# None of these is on Roblox's FastFlag allowlist: the client honours them
+# today, but an update may ignore them without notice, which only brings the
+# old ViewportFrame behaviour back.
 defaults='"FIntUITexturePerfTier0Ceiling": 0
 "FIntUITexturePerfTier1Ceiling": 0
 "FIntUITextureHighMaxFrameJobCount": 48'
@@ -154,17 +157,23 @@ fi
 fps=${ROBLOX_PLAYER_FPS:-0}
 case $fps in ''|*[!0-9]*) fps=0 ;; esac
 [ "$fps" = 0 ] && cap=9999 || cap=$fps
-export ROSEMARY_SCREEN_REFRESH_RATE=${ROSEMARY_SCREEN_REFRESH_RATE:-$cap}
+# The display link the client paces by fires at the refresh rate it is told,
+# and each tick wakes its main thread: told 9999 Hz it fired ~3600 times a
+# second and kept that thread ~98% busy for the same frame rate it reaches at
+# 500 Hz with ~70%. Uncapped therefore means a 500 Hz display link.
+[ "$fps" = 0 ] && refresh=500 || refresh=$fps
+export ROSEMARY_SCREEN_REFRESH_RATE=${ROSEMARY_SCREEN_REFRESH_RATE:-$refresh}
 export ROSEMARY_METAL_PRESENTATION_MODE=${ROSEMARY_METAL_PRESENTATION_MODE:-${ROBLOX_PLAYER_VSYNC:-mailbox}}
 #   ROBLOX_PLAYER_SPIN_US=250        the main thread spins this long before sleeping in
 #                                    its run loop (0 = off): it wakes ~2000 times a
 #                                    second, and each kernel wake-up costs frame time
 export ROSEMARY_RUNLOOP_SPIN_US=${ROSEMARY_RUNLOOP_SPIN_US:-${ROBLOX_PLAYER_SPIN_US:-250}}
 export ROSEMARY_BACKGROUND_FPS=${ROSEMARY_BACKGROUND_FPS:-${ROBLOX_PLAYER_BACKGROUND_FPS:-15}}
-#   ROBLOX_PLAYER_DEFERRED=1         record Vulkan commands on Rosemary's submission thread
-#                                    rather than the client's render thread (needs a
-#                                    Rosemary with ROSEMARY_METAL_DEFERRED)
-export ROSEMARY_METAL_DEFERRED=${ROSEMARY_METAL_DEFERRED:-${ROBLOX_PLAYER_DEFERRED:-0}}
+#   ROBLOX_PLAYER_DEFERRED=0         record Vulkan commands on the client's render thread
+#                                    rather than Rosemary's submission thread (1, the
+#                                    default; a Rosemary without ROSEMARY_METAL_DEFERRED
+#                                    ignores it)
+export ROSEMARY_METAL_DEFERRED=${ROSEMARY_METAL_DEFERRED:-${ROBLOX_PLAYER_DEFERRED:-1}}
 # Roblox's own menu stops at 240; its saved setting also takes the cap.
 for f in "$prefix"/root/Users/*/Library/Roblox/GlobalBasicSettings_*.xml; do
     [ -f "$f" ] && sed -i "s|<int name=\"FramerateCap\">[^<]*</int>|<int name=\"FramerateCap\">$cap</int>|" "$f"
