@@ -27,6 +27,15 @@ export WB_PREFIX="$data/prefix"
 mkdir -p "$data" "$logdir"
 [ -x "$wb" ] || { echo "roblox-studio: $wb not found (is winbridge installed?)" >&2; exit 1; }
 
+# Studio signs in through the browser, which keeps logins only where the session
+# has a Secret Service (a keyring); outside Plasma and GNOME nothing usually
+# starts one. Once: WinBridge's chaveiro.sh adds the D-Bus activation for the
+# KWallet or gnome-keyring installed, or says what to install.
+if [ ! -f "$data/.keyring-checked" ] && [ -x /usr/lib/winbridge/tools/chaveiro.sh ]; then
+    /usr/lib/winbridge/tools/chaveiro.sh >>"$logdir/launcher.log" 2>&1 || true
+    touch "$data/.keyring-checked"
+fi
+
 say() {
     echo "roblox-studio: $*" >&2
     if [ ! -t 2 ] && command -v notify-send >/dev/null 2>&1; then

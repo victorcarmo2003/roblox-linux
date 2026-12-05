@@ -60,12 +60,11 @@ cat >"$site/index.html" <<'EOF'
 <style>body{font:16px/1.5 system-ui,sans-serif;max-width:46em;margin:3em auto;padding:0 1em}pre{background:#f3f3f3;padding:.8em;overflow:auto}</style>
 <h1>roblox-linux</h1>
 <p>Roblox and Roblox Studio on Arch Linux and derivatives. The clients are downloaded from Roblox's own servers; nothing from Roblox is hosted here. Not affiliated with Roblox Corporation.</p>
-<p>Roblox (the player):</p>
-<pre>curl -fsSL https://victorcarmo2003.github.io/roblox-linux/install.sh | sh -s player</pre>
-<p>Roblox Studio:</p>
-<pre>curl -fsSL https://victorcarmo2003.github.io/roblox-linux/install.sh | sh -s studio</pre>
-<p>Only the base (pacman repository, WinBridge, keyring, Hyprland rules):</p>
+<p>Add the repository:</p>
 <pre>curl -fsSL https://victorcarmo2003.github.io/roblox-linux/install.sh | sh</pre>
+<p>Then install either or both (yay and paru work too):</p>
+<pre>sudo pacman -S roblox-player
+sudo pacman -S roblox-studio</pre>
 <p>Source and documentation: <a href="https://github.com/victorcarmo2003/roblox-linux">github.com/victorcarmo2003/roblox-linux</a></p>
 EOF
 
