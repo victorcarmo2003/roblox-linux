@@ -108,14 +108,19 @@ settings=$app/Contents/MacOS/ClientSettings
 mkdir -p "$settings"
 # FastFlags this launcher sets unless fflags.json names the same flag
 # (ROBLOX_PLAYER_DEFAULT_FFLAGS=0 turns them all off):
-#   UITexture*MaxFrameJobCount: how many ViewportFrames the macOS client
-#   re-renders a frame. Its own value is low enough that a screen with a few
-#   dozen of them (an inventory bar, a lobby) updates each one only every
-#   second or two, so a spinning model in one stutters or jumps, where the
-#   Windows client keeps them all smooth.
-defaults='"FIntUITextureLowMaxFrameJobCount": 64
-"FIntUITextureMediumMaxFrameJobCount": 64
-"FIntUITextureHighMaxFrameJobCount": 64'
+#   UITexturePerfTier*Ceiling: the client sizes ViewportFrames and other UI
+#   textures by a tier picked from the graphics quality in use - Low up to
+#   level 6 (3 re-renders a frame, 24 MB), Medium up to 14 (10, 72 MB), High
+#   above (unlimited, 96 MB). Below High a screen with a few dozen of them (an
+#   inventory bar, a lobby) updates each one every second or two and starts
+#   them blurry, so a spinning model stutters or jumps. Zero ceilings keep the
+#   High tier at every quality level.
+#   UITextureHighMaxFrameJobCount: the High tier's own budget is unlimited,
+#   which on the macOS client re-renders every ViewportFrame on the main
+#   thread each frame; 48 keeps a lobby of ~120 of them near its frame rate.
+defaults='"FIntUITexturePerfTier0Ceiling": 0
+"FIntUITexturePerfTier1Ceiling": 0
+"FIntUITextureHighMaxFrameJobCount": 48'
 [ "${ROBLOX_PLAYER_DEFAULT_FFLAGS:-1}" = 0 ] && defaults=
 user=
 if [ -f "$config/fflags.json" ]; then
