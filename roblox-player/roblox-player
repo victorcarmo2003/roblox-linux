@@ -248,9 +248,11 @@ done
 [ -f "$logdir/client.log" ] && mv -f "$logdir/client.log" "$logdir/client.log.1"
 
 # Discord Rich Presence: the game, its icon, the players in your server and the
-# time, while ~/.config/roblox-player/presence.conf has a client_id (see
-# player-presence). ROBLOX_PLAYER_NO_PRESENCE=1 leaves it off.
-if [ "${ROBLOX_PLAYER_NO_PRESENCE:-0}" != 1 ] && [ -f "$config/presence.conf" ]; then
+# time, as Discord's ROBLOX app unless ~/.config/roblox-player/presence.conf
+# names another, and Discord's game detection (activity status, quests) also
+# sees ROBLOX running (see player-presence). ROBLOX_PLAYER_NO_PRESENCE=1 or
+# `roblox-player presence off` leaves it off.
+if [ "${ROBLOX_PLAYER_NO_PRESENCE:-0}" != 1 ]; then
     python3 -I "$libexec/player-presence" $$ >>"$logdir/presence.log" 2>&1 </dev/null &
 fi
 

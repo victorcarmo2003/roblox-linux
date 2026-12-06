@@ -6,9 +6,10 @@
 #   roblox-studio --mcp [args...]     Studio's MCP server (StudioMCP.exe) on stdio
 #   roblox-studio presence on|off|status, privacy on|off|hide|show, help
 #
-# Discord Rich Presence: with client_id=<Discord application id> in
-# ~/.config/winbridge/studio-presence.conf, the place and time show on Discord
-# while Studio runs (ROBLOX_STUDIO_NO_PRESENCE=1 skips it).
+# Discord Rich Presence: the place and time show on Discord while Studio runs,
+# as Discord's ROBLOX app unless client_id=<Discord application id> in
+# ~/.config/winbridge/studio-presence.conf names another
+# (ROBLOX_STUDIO_NO_PRESENCE=1 or `roblox-studio presence off` skips it).
 #
 # Studio is downloaded from Roblox's CDN into ~/.local/share/roblox-studio and
 # updated before each start. Nothing from Roblox is shipped in the package.
@@ -100,7 +101,7 @@ conf=${XDG_CONFIG_HOME:-$HOME/.config}/winbridge/studio-presence.conf
 if [ $link = 1 ]; then
     exec "$wb" "$exe" "$@" >>"$logdir/links.log" 2>&1
 fi
-if [ "${ROBLOX_STUDIO_NO_PRESENCE:-0}" != 1 ] && [ -f "$conf" ]; then
+if [ "${ROBLOX_STUDIO_NO_PRESENCE:-0}" != 1 ]; then
     python3 -I "$libexec/studio-presence" $$ >>"$logdir/presence.log" 2>&1 &
 fi
 

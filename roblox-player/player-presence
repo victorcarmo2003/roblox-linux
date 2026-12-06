@@ -15,16 +15,30 @@ Read from the client's log (~/.local/state/roblox-player/client.log): the
 place and server it joins and when it leaves. Name, icon and player count come
 from Roblox's public web APIs; the count only for public servers.
 
-Configuration in ~/.config/roblox-player/presence.conf (key=value lines):
-    client_id=<Application ID of a Discord app, e.g. one named "Roblox">
-    small_image=<asset key of the Roblox icon in that app, default "roblox">
+Configuration in ~/.config/roblox-player/presence.conf (key=value lines, all
+optional):
+    client_id=<Application ID of a Discord app; default 363445589247131668,
+               Discord's own "ROBLOX" application>
+    small_image=<asset key or https URL of the Roblox icon; default the
+               application's icon>
     enabled=yes | no
     privacy=on | off   (on: only "Roblox" and the time, no game or icon; off: everything)
     private_places=<comma-separated placeIds always shown as privacy on>
     join_button=no | yes     (yes: a button that joins your server)
-Without client_id (nor ROBLOX_PLAYER_DISCORD_CLIENT_ID) it does nothing. The
-mode is read again every 5 s, so `roblox-player presence off` takes effect at
-once.
+    discord_detect=yes | no  (yes: Discord also sees ROBLOX as a running game)
+The mode is read again every 5 s, so `roblox-player presence off` takes effect
+at once.
+
+Discord's game detection (what activity status and quests use) looks for
+RobloxPlayerBeta.exe, the Windows client; on Linux it only recognizes Windows
+games run by Wine, by the executable being named wine64-preloader and the
+first argument being the .exe's path. The client here is the macOS one on
+Rosemary, which Discord does not recognize. So while the client runs, and
+Rich Presence and discord_detect are on, a stand-in that looks like that runs
+next to it: a copy of tail(1) named wine64-preloader, under
+~/.local/share/roblox-player/detect, with argv[0] the client's usual Windows
+path, that only waits for the launcher's process to end (--pid) and uses no
+CPU. It is killed when presence is turned off and ends with the client.
 
 Only Python's standard library.
 
@@ -35,7 +49,9 @@ import json
 import os
 import re
 import socket
+import signal
 import struct
+import subprocess
 import sys
 import time
 import urllib.parse
@@ -47,6 +63,10 @@ CONF = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.
 LOG = os.path.join(os.environ.get("XDG_STATE_HOME") or os.path.expanduser("~/.local/state"),
                    "roblox-player", "client.log")
 AGENT = "roblox-player-linux-presence"
+ROBLOX_APP = "363445589247131668"            # Discord's "ROBLOX" (detectable game)
+DATA = os.environ.get("ROBLOX_PLAYER_DATA") or os.path.join(
+    os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "roblox-player")
+WIN_EXE = "C:\\Program Files\\Roblox\\Versions\\RobloxPlayerBeta.exe"
 
 
 def config():
@@ -62,6 +82,8 @@ def config():
         pass
     if os.environ.get("ROBLOX_PLAYER_DISCORD_CLIENT_ID"):
         c["client_id"] = os.environ["ROBLOX_PLAYER_DISCORD_CLIENT_ID"]
+    if not c.get("client_id"):
+        c["client_id"] = ROBLOX_APP
     return c
 
 
@@ -104,8 +126,8 @@ def status(c):
     print(f"presence: {'off' if c.get('enabled', 'yes') == 'no' else 'on'}")
     print(f"privacy:  {'on' if privacy_on(c) else 'off'}")
     print(f"hidden places: {', '.join(private(c)) or '(none)'}")
-    if not c.get("client_id"):
-        print(f"note: no client_id in {CONF}; Rich Presence does not run")
+    print(f"Discord app: {c['client_id']}" + (" (ROBLOX)" if c["client_id"] == ROBLOX_APP else ""))
+    print(f"game detection: {'off' if c.get('discord_detect', 'yes') == 'no' else 'on'}")
 
 
 def command(group, args):
@@ -184,10 +206,8 @@ def install_icon(icns):
     with open(os.path.join(d, "roblox-player.svg"), "w") as f:
         f.write(svg)
     # The largest one also where a Discord app's art assets can be uploaded from.
-    data_dir = os.environ.get("ROBLOX_PLAYER_DATA") or os.path.join(
-        os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share"), "roblox-player")
-    os.makedirs(data_dir, exist_ok=True)
-    with open(os.path.join(data_dir, "roblox-icon.png"), "wb") as f:
+    os.makedirs(DATA, exist_ok=True)
+    with open(os.path.join(DATA, "roblox-icon.png"), "wb") as f:
         f.write(pngs[big])
     try:
         os.utime(base)                       # icon caches look at the directory time
@@ -262,6 +282,70 @@ def get_json(url):
     req = urllib.request.Request(url, headers={"User-Agent": AGENT, "Accept": "application/json"})
     with urllib.request.urlopen(req, timeout=10) as r:
         return json.load(r)
+
+
+_icons = {}
+
+
+def app_icon(client_id):
+    """https URL of a Discord application's icon (None while offline)."""
+    if client_id not in _icons:
+        try:
+            h = get_json(f"https://discord.com/api/v9/applications/{client_id}/rpc").get("icon")
+            _icons[client_id] = h and f"https://cdn.discordapp.com/app-icons/{client_id}/{h}.png?size=512"
+        except (OSError, ValueError):
+            return None
+    return _icons[client_id]
+
+
+class Detect:
+    """The stand-in Discord's game detection recognizes (see the top)."""
+
+    def __init__(self):
+        self.p = None
+        self.exe = os.path.join(DATA, "detect", "wine64-preloader")
+
+    def _install(self):
+        src = "/usr/bin/tail"
+        st = os.stat(src)
+        try:
+            dt = os.stat(self.exe)
+            if (dt.st_size, int(dt.st_mtime)) == (st.st_size, int(st.st_mtime)):
+                return
+        except OSError:
+            pass
+        os.makedirs(os.path.dirname(self.exe), exist_ok=True)
+        tmp = self.exe + ".new"
+        with open(src, "rb") as a, open(tmp, "wb") as b:
+            b.write(a.read())
+        os.chmod(tmp, 0o755)
+        os.utime(tmp, (st.st_atime, st.st_mtime))
+        os.replace(tmp, self.exe)
+
+    def want(self, on, target):
+        if self.p and self.p.poll() is not None:
+            self.p = None
+        if on and not self.p and target:
+            try:
+                self._install()
+                self.p = subprocess.Popen([WIN_EXE, "--pid", str(target), "-f", "/dev/null"],
+                                          executable=self.exe, stdin=subprocess.DEVNULL,
+                                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                          start_new_session=True)
+            except OSError as e:
+                print(f"player-presence: game detection: {e}", file=sys.stderr)
+                self.p = None
+        elif not on and self.p:
+            self.stop()
+
+    def stop(self):
+        if self.p:
+            self.p.terminate()
+            try:
+                self.p.wait(2)
+            except subprocess.TimeoutExpired:
+                self.p.kill()
+        self.p = None
 
 
 _games = {}
@@ -371,7 +455,7 @@ def alive(pid):
 def build(c, log, started, count):
     if c.get("enabled", "yes") == "no":
         return None
-    small = c.get("small_image", "roblox")
+    small = c.get("small_image") or (app_icon(c["client_id"]) if c["client_id"] == ROBLOX_APP else None) or "roblox"
     if privacy_on(c) or (log.place and log.place in private(c)):
         # only "Roblox" (the application's name) and the time
         return {"timestamps": {"start": log.since if log.place else started},
@@ -400,17 +484,28 @@ def build(c, log, started, count):
 
 def main():
     c = config()
-    if not c.get("client_id"):
-        return
     target = int(sys.argv[1]) if len(sys.argv) > 1 else 0
     dry = os.environ.get("ROBLOX_PLAYER_PRESENCE_DRY") == "1"
     d = Discord(c["client_id"])
+    detect = Detect()
+    try:
+        run(c, target, dry, d, detect)
+    finally:
+        detect.stop()
+
+
+def run(c, target, dry, d, detect):
     log = Log(LOG)
     started = int(time.time())
     last, count, counted = None, None, (None, 0.0)
     while not target or alive(target):
         log.poll()
         c = config()
+        if c["client_id"] != d.client_id:    # another app: start over with it
+            d.close()
+            d.client_id, last = c["client_id"], None
+        if not dry:
+            detect.want(c.get("enabled", "yes") != "no" and c.get("discord_detect", "yes") != "no", target)
         if log.job != counted[0] or time.time() - counted[1] > 60:
             count = players(log.place, log.job) if log.job else None
             counted = (log.job, time.time())
@@ -441,6 +536,7 @@ if __name__ == "__main__":
         sys.exit(command(sys.argv[1], sys.argv[2:]))
     if len(sys.argv) > 2 and sys.argv[1] == "icon":
         sys.exit(install_icon(sys.argv[2]))
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
     try:
         main()
     except KeyboardInterrupt:
