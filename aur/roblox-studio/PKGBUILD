@@ -1,7 +1,7 @@
 # Maintainer: H4K0R <https://github.com/victorcarmo2003>
 
 pkgname=roblox-studio
-pkgver=0.3.2
+pkgver=0.3.3
 pkgrel=1
 pkgdesc="Launcher for Roblox Studio (Windows) on Linux through WinBridge; downloads Studio from Roblox"
 arch=(any)
