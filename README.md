@@ -100,6 +100,11 @@ Open **Roblox Studio** from the app menu and sign in through your browser.
   `client_id=<Application ID>` in `~/.config/winbridge/studio-presence.conf`.
   `roblox-studio presence on|off` and `roblox-studio privacy ...` as above.
 - `roblox-studio --mcp` starts Studio's MCP server for AI assistants.
+- **Frame rate**: uncapped by default. `~/.config/roblox-studio/config` sets
+  `ROBLOX_STUDIO_FPS` (0 = uncapped, or a number), and
+  `~/.config/roblox-studio/fflags.json` adds or overrides Studio FastFlags
+  (written to `ClientAppSettings.json` in the prefix). Like the official client,
+  Studio lowers the rate while its window is in the background.
 - Data in `~/.local/share/roblox-studio`, logs in `~/.local/state/roblox-studio`.
 
 ## How it works
@@ -140,3 +145,8 @@ sudo pacman -S roblox-studio     # Roblox Studio
 O primeiro comando adiciona o repositório ao pacman; os outros dois instalam
 cada um (com `yay` ou `paru` também). Os dois baixam o cliente dos servidores
 da própria Roblox e atualizam a cada início; nada da Roblox é distribuído aqui.
+
+O FPS do Studio vem ilimitado: `~/.config/roblox-studio/config` ajusta
+`ROBLOX_STUDIO_FPS` (0 = ilimitado) e `~/.config/roblox-studio/fflags.json`
+adiciona FastFlags. Em segundo plano o Studio reduz a taxa, como o cliente
+oficial.

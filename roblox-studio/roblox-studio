@@ -16,6 +16,11 @@
 #
 # Environment: WINBRIDGE (the winbridge binary), ROBLOX_STUDIO_DATA (data dir),
 # ROBLOX_STUDIO_NO_UPDATE=1 (skip the update check).
+#
+# Uncapped frame rate by default. ~/.config/roblox-studio/config can set
+# ROBLOX_STUDIO_FPS (0 = uncapped, or a number) and ROBLOX_STUDIO_DEFAULT_FFLAGS=0;
+# ~/.config/roblox-studio/fflags.json adds FastFlags and wins over the defaults
+# and over ROBLOX_STUDIO_FPS when it names DFIntTaskSchedulerTargetFps.
 set -eu
 
 wb=${WINBRIDGE:-/usr/lib/winbridge/winbridge}
@@ -75,6 +80,56 @@ exe=$versions/current/RobloxStudioBeta.exe
 
 if [ $mcp = 1 ]; then
     exec "$wb" "$versions/current/StudioMCP.exe" --stdio "$@" 2>>"$logdir/mcp.log"
+fi
+
+# FastFlags and frame cap. ~/.config/roblox-studio/config is a shell file of
+# KEY=VALUE lines, read before the defaults below:
+#   ROBLOX_STUDIO_FPS=0              frame cap; 0 (default) = uncapped
+#   ROBLOX_STUDIO_DEFAULT_FFLAGS=0   do not set this launcher's defaults
+# ~/.config/roblox-studio/fflags.json, a JSON object, is merged with them (your
+# keys win) into ClientSettings/ClientAppSettings.json inside the prefix, which
+# is where Studio reads local FastFlags from.
+if [ $link = 0 ]; then
+    config=${XDG_CONFIG_HOME:-$HOME/.config}/roblox-studio
+    if [ -f "$config/config" ]; then
+        . "$config/config"
+    fi
+    fps=${ROBLOX_STUDIO_FPS:-0}
+    case $fps in ''|*[!0-9]*) fps=0 ;; esac
+    # The task scheduler takes the cap directly. 500 is high enough to be
+    # uncapped for the editor without chasing an absurd target.
+    if [ "$fps" = 0 ]; then cap=500; else cap=$fps; fi
+    # without these, a target above 240 or the display refresh is clamped back
+    defaults='"DFIntTaskSchedulerTargetFps": '"$cap"'
+"FFlagTaskSchedulerLimitTargetFpsTo2402": false
+"FFlagApplicationFrameRateClampToDisplay": false'
+    [ "${ROBLOX_STUDIO_DEFAULT_FFLAGS:-1}" = 0 ] && defaults=
+    user=
+    if [ -f "$config/fflags.json" ]; then
+        user=$(cat "$config/fflags.json")
+        user=${user#*\{}    # the object's members, without its braces
+        user=${user%\}*}
+    fi
+    flags=$(printf '%s\n' "$defaults" | while IFS= read -r line; do
+        [ -n "$line" ] || continue
+        key=${line%%:*}
+        printf '%s\n' "$user" | grep -qF "$key" || printf '%s,\n' "$line"
+    done)
+    # WinBridge's prefix setup is idempotent, so the file can be written before
+    # the first start: even that first Studio launch is uncapped.
+    u=${USER:-$(id -un)}
+    [ "$u" = root ] && u=user           # the account name WinBridge sets up
+    settings=$data/prefix/drive_c/users/$u/AppData/Local/Roblox/ClientSettings
+    mkdir -p "$settings"
+    if [ -n "$flags" ] || [ -n "$(printf '%s' "$user" | tr -d '[:space:]')" ]; then
+        body=$(printf '%s\n%s\n' "$flags" "$user" | sed '/^[[:space:]]*$/d')
+        # the last default keeps its comma only when the user's flags follow it
+        [ -z "$(printf '%s' "$user" | tr -d '[:space:]')" ] &&
+            body=$(printf '%s\n' "$body" | sed '$s/,[[:space:]]*$//')
+        printf '{\n%s\n}\n' "$body" >"$settings/ClientAppSettings.json"
+    else
+        rm -f "$settings/ClientAppSettings.json"
+    fi
 fi
 
 # The sign-in callback and roblox-studio: links reach Studio through the
