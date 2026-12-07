@@ -1,6 +1,6 @@
 pkgbase = roblox-studio
 	pkgdesc = Launcher for Roblox Studio (Windows) on Linux through WinBridge; downloads Studio from Roblox
-	pkgver = 0.3.3
+	pkgver = 0.3.4
 	pkgrel = 1
 	url = https://github.com/victorcarmo2003/roblox-linux
 	arch = any
